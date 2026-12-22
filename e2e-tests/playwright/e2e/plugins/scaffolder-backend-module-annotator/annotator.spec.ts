@@ -5,7 +5,7 @@ import { CatalogImport } from "../../../support/pages/catalog-import";
 import { ScaffolderFlowPage } from "../../../support/pages/scaffolder-flow-page";
 import { runAccessibilityTests } from "../../../utils/accessibility";
 import { GITHUB_API_ENDPOINTS } from "../../../utils/api-endpoints";
-import { APIHelper } from "../../../utils/api-helper";
+import { githubRequest } from "../../../utils/api-helper";
 import { JOB_NAME_PATTERNS } from "../../../utils/constants";
 import { skipIfJobName } from "../../../utils/helper";
 
@@ -20,7 +20,7 @@ test.describe.serial("Test Scaffolder Backend Module Annotator", () => {
   let catalogImport: CatalogImport;
 
   const template =
-    "https://github.com/backstage/community-plugins/blob/main/workspaces/scaffolder-backend-module-annotator/plugins/scaffolder-backend-module-annotator/examples/templates/01-scaffolder-template.yaml";
+    "https://github.com/backstage/community-plugins/blob/main/workspaces/scaffolder/plugins/scaffolder-backend-module-annotator/examples/templates/01-scaffolder-template.yaml";
 
   const reactAppDetails = {
     owner: "janus-qe/maintainers",
@@ -67,32 +67,37 @@ test.describe.serial("Test Scaffolder Backend Module Annotator", () => {
     await scaffolderFlowPage.verifyComponentNameVisible(reactAppDetails.componentName);
   });
 
-  test("Verify custom label is added to scaffolded component", async () => {
+  // RHDHBUGS-3924: Re-enable these YAML checks when the localized header restores "Inspect entity".
+  // oxlint-disable-next-line playwright/no-skipped-test -- RHDHBUGS-3924
+  test.skip("Verify custom label is added to scaffolded component", async () => {
     await scaffolderFlowPage.openComponentInCatalog(reactAppDetails.componentName);
 
     await catalogImport.verifyEntityYaml(`labels:\n    custom: ${reactAppDetails.label}\n`);
   });
 
-  test("Verify custom annotation is added to scaffolded component", async () => {
+  // oxlint-disable-next-line playwright/no-skipped-test -- RHDHBUGS-3924
+  test.skip("Verify custom annotation is added to scaffolded component", async () => {
     await scaffolderFlowPage.openComponentInCatalog(reactAppDetails.componentName);
 
     await catalogImport.verifyEntityYaml(`custom.io/annotation: ${reactAppDetails.annotation}`);
   });
 
-  test("Verify template version annotation is added to scaffolded component", async () => {
+  // oxlint-disable-next-line playwright/no-skipped-test -- RHDHBUGS-3924
+  test.skip("Verify template version annotation is added to scaffolded component", async () => {
     await scaffolderFlowPage.openComponentInCatalog(reactAppDetails.componentName);
 
     await catalogImport.verifyEntityYaml(`backstage.io/template-version: 0.0.1`);
   });
 
-  test("Verify template version annotation is present on the template", async () => {
+  // oxlint-disable-next-line playwright/no-skipped-test -- RHDHBUGS-3924
+  test.skip("Verify template version annotation is present on the template", async () => {
     await scaffolderFlowPage.openTemplateFromCatalog("Create React App Template", "website");
 
     await catalogImport.verifyEntityYaml(`backstage.io/template-version: 0.0.1`);
   });
 
   test.afterAll(async () => {
-    await APIHelper.githubRequest(
+    await githubRequest(
       "DELETE",
       GITHUB_API_ENDPOINTS.deleteRepo(reactAppDetails.repoOwner, reactAppDetails.repo),
     );

@@ -5,7 +5,8 @@
 plugins
 !plugins/dynamic-plugins-info-backend
 !plugins/licensed-users-info-backend
-!plugins/scalprum-backend
+!plugins/translations
+!plugins/translations-backend
 *.local.yaml
 *.local-e2e.yaml
 coverage
@@ -16,15 +17,9 @@ ci/images/*
 !.yarnrc.yml
 hermeto-cache
 .github
-.cursor
-.claude
-.rulesync
-.rulesyncignore
-.pr_agents.toml
 .sonarcloud.properties
 docs
 e2e-tests
-.opencode
 .husky
 .vscode
 .turbo

@@ -1,9 +1,10 @@
-# Config overlay for the cluster-free local E2E harness (legacy `packages/app`, Tier B).
+# Config overlay for the cluster-free local E2E harness (NFS `packages/app`, Tier B).
 #
-# Layered on top of app-config.yaml and app-config.dynamic-plugins.yaml to run
-# Playwright E2E without an OpenShift/Kubernetes cluster or container images:
+# Layered on top of app-config.yaml and the generated
+# dynamic-plugins-root/app-config.dynamic-plugins.yaml to run Playwright E2E
+# without an OpenShift/Kubernetes cluster or container images:
 #
-#   yarn --cwd e2e-tests e2e:legacy-local
+#   yarn --cwd e2e-tests e2e:local
 #
 # It enables guest sign-in (the auth backend rejects guest unless a provider is
 # configured) and pins the in-memory SQLite database so a single `run` is fully
@@ -19,6 +20,12 @@ auth:
       userEntityRef: user:default/guest
       # Required because auth.environment may resolve outside "development" in CI.
       dangerouslyAllowOutsideDevelopment: true
+
+# app-auth 1.2.0 no longer injects Guest in development; auth.providers is not
+# frontend-visible. Explicit signInPage is required. packages/app/config.d.ts must
+# declare it @visibility frontend so package start does not filter it out.
+# Same regression as #5619 (OCP ConfigMaps); see rhdh-plugins #4716.
+signInPage: guest
 
 backend:
   database:
@@ -63,212 +70,268 @@ catalog:
       rules:
         - allow: [User, Group]
 
-# The e2e specs are written against the CI deployment's customization
-# (.ci/pipelines/resources/config_map/dynamic-plugins-config.yaml): APIs and
-# Learning Paths nest under a "References" sidebar group, and the home page
-# carries the extra test cards (Placeholder/Markdown/Featured Docs/Random
-# Joke/Top + Recently Visited). Mirror those blocks here so the specs pass
-# off-cluster. The home-page mountPoints array REPLACES the one from the
-# static app-config.dynamic-plugins.yaml (arrays substitute on config merge),
-# so it is the CI list verbatim, superset of the static one.
-dynamicPlugins:
-  frontend:
-    default.main-menu-items:
-      menuItems:
-        default.list:
-          title: References
-          icon: bookmarks
-        default.apis:
-          parent: default.list
-        default.learning-path:
-          parent: default.list
-        default.test_enabled:
-          title: Test enabled
-          enabled: true
-        default.test_nested_enabled:
-          parent: default.test_enabled
-          title: Test nested enabled
-          enabled: true
-        default.test_nested_disabled:
-          parent: default.test_enabled
-          title: Test nested disabled
-          enabled: false
-        default.test_disabled:
-          title: Test disabled
-          enabled: false
-    backstage.plugin-techdocs:
-      menuItems:
-        favorites:
-          title: Favorites
-          icon: star
-          priority: 10
-        docs:
-          parent: favorites
-          priority: 1
-        test_i_enabled:
-          title: Test_i enabled
-          priority: 20
-          enabled: true
-        test_i_disabled:
-          title: Test_i disabled
-          priority: 20
-          enabled: false
-    red-hat-developer-hub.backstage-plugin-homepage:
-      mountPoints:
-        - mountPoint: application/listener
-          importName: VisitListener
-        - mountPoint: home.page/cards
-          importName: SearchBar
-          config:
-            layouts:
-              xl: { w: 10, h: 1, x: 1 }
-              lg: { w: 10, h: 1, x: 1 }
-              md: { w: 10, h: 1, x: 1 }
-              sm: { w: 10, h: 1, x: 1 }
-              xs: { w: 12, h: 1 }
-              xxs: { w: 12, h: 1 }
-        - mountPoint: home.page/cards
-          importName: QuickAccessCard
-          config:
-            layouts:
-              xl: { w: 7, h: 8 }
-              lg: { w: 7, h: 8 }
-              md: { w: 7, h: 8 }
-              sm: { w: 12, h: 8 }
-              xs: { w: 12, h: 8 }
-              xxs: { w: 12, h: 8 }
-        - mountPoint: home.page/cards
-          importName: CatalogStarredEntitiesCard
-          config:
-            layouts:
-              xl: { w: 5, h: 4, x: 7 }
-              lg: { w: 5, h: 4, x: 7 }
-              md: { w: 5, h: 4, x: 7 }
-              sm: { w: 12, h: 4 }
-              xs: { w: 12, h: 4 }
-              xxs: { w: 12, h: 4 }
-        - mountPoint: home.page/cards
-          importName: Headline
-          config:
-            layouts:
-              xl: { w: 12, h: 1 }
-              lg: { w: 12, h: 1 }
-              md: { w: 12, h: 1 }
-              sm: { w: 12, h: 1 }
-              xs: { w: 12, h: 1 }
-              xxs: { w: 12, h: 1 }
-            props:
-              title: Placeholder tests
-              align: center
-        - mountPoint: home.page/cards
-          importName: Placeholder
-          config:
-            layouts:
-              xl: { x: 1, y: 0, w: 10, h: 1 }
-              lg: { x: 1, y: 0, w: 10, h: 1 }
-              md: { x: 1, y: 0, w: 10, h: 1 }
-              sm: { x: 0, y: 0, w: 12, h: 1 }
-              xs: { x: 0, y: 0, w: 12, h: 1 }
-              xxs: { x: 0, y: 0, w: 12, h: 1 }
-            props:
-              showBorder: true
-              debugContent: Home page customization test 1
-        - mountPoint: home.page/cards
-          importName: Placeholder
-          config:
-            layouts:
-              xl: { x: 0, y: 0, w: 7, h: 4 }
-              lg: { x: 0, y: 0, w: 7, h: 4 }
-              md: { x: 0, y: 0, w: 7, h: 4 }
-              sm: { x: 0, y: 0, w: 12, h: 4 }
-              xs: { x: 0, y: 0, w: 12, h: 4 }
-              xxs: { x: 0, y: 0, w: 12, h: 4 }
-            props:
-              showBorder: true
-              debugContent: Home page customization test 2
-        - mountPoint: home.page/cards
-          importName: Placeholder
-          config:
-            layouts:
-              xl: { x: 7, y: 0, w: 5, h: 4 }
-              lg: { x: 7, y: 0, w: 5, h: 4 }
-              md: { x: 7, y: 0, w: 5, h: 4 }
-              sm: { x: 0, y: 0, w: 12, h: 4 }
-              xs: { x: 0, y: 0, w: 12, h: 4 }
-              xxs: { x: 0, y: 0, w: 12, h: 4 }
-            props:
-              showBorder: true
-              debugContent: Home page customization test 3
-        - mountPoint: home.page/cards
-          importName: Headline
-          config:
-            layouts:
-              xl: { w: 12, h: 1 }
-              lg: { w: 12, h: 1 }
-              md: { w: 12, h: 1 }
-              sm: { w: 12, h: 1 }
-              xs: { w: 12, h: 1 }
-              xxs: { w: 12, h: 1 }
-            props:
-              title: Markdown tests
-              align: center
-        - mountPoint: home.page/cards
-          importName: MarkdownCard
-          config:
-            layouts:
-              xl: { w: 6, h: 4 }
-              lg: { w: 6, h: 4 }
-              md: { w: 6, h: 4 }
-              sm: { w: 6, h: 4 }
-              xs: { w: 6, h: 4 }
-              xxs: { w: 6, h: 4 }
-            props:
-              title: Company links
-              content: |
-                ### RHDH
-
-                * [Website](https://developers.redhat.com/rhdh/overview)
-                * [Documentation](https://docs.redhat.com/en/documentation/red_hat_developer_hub/)
-                * [GitHub Showcase](https://github.com/redhat-developer/rhdh)
-                * [GitHub Plugins](https://github.com/janus-idp/backstage-plugins)
-        - mountPoint: home.page/cards
-          importName: Markdown
-          config:
-            layouts:
-              xl: { w: 6, h: 4, x: 6 }
-              lg: { w: 6, h: 4, x: 6 }
-              md: { w: 6, h: 4, x: 6 }
-              sm: { w: 6, h: 4, x: 6 }
-              xs: { w: 6, h: 4, x: 6 }
-              xxs: { w: 6, h: 4, x: 6 }
-            props:
-              title: Important company links
-              content: |
-                ### RHDH
-
-                * [Website](https://developers.redhat.com/rhdh/overview)
-                * [Documentation](https://docs.redhat.com/en/documentation/red_hat_developer_hub/)
-                * [GitHub Showcase](https://github.com/redhat-developer/rhdh)
-                * [GitHub Plugins](https://github.com/janus-idp/backstage-plugins)
-        - mountPoint: home.page/cards
-          importName: FeaturedDocsCard
-        - mountPoint: home.page/cards
-          importName: RecentlyVisitedCard
-          config:
-            layouts:
-              xl: { w: 6, h: 4, x: 6 }
-              lg: { w: 6, h: 4, x: 6 }
-              md: { w: 6, h: 4, x: 6 }
-              sm: { w: 6, h: 4, x: 6 }
-              xs: { w: 6, h: 4, x: 6 }
-              xxs: { w: 6, h: 4, x: 6 }
-        - mountPoint: home.page/cards
-          importName: TopVisitedCard
-          config:
-            layouts:
-              xl: { w: 6, h: 4 }
-              lg: { w: 6, h: 4 }
-              md: { w: 6, h: 4 }
-              sm: { w: 6, h: 4 }
-              xs: { w: 6, h: 4 }
-              xxs: { w: 6, h: 4 }
+# The app (NFS, default) reads `app.extensions` below, mirroring the CI ConfigMap
+# (.ci/pipelines/resources/config_map/dynamic-plugins-config.yaml): the home page route
+# plus a customized home-page widget layout. RHDH homepage owns `page:homepage`;
+# disable community `page:home` so only one Home destination is registered. NFS
+# home-page cards are a fixed set of built-in widgets (home-page-widget:homepage/*) —
+# arbitrary cards like the old OFS Placeholder/Markdown/JokeCard/Headline mount points
+# have no NFS equivalent. The app-defaults dynamic plugin provides the NFS sidebar. See
+# home-page-customization.spec.ts and sidebar.spec.ts for the assertions this drives —
+# guest-signin-happy-path.spec.ts additionally covers the Search and Starred Catalog
+# Entities widgets.
+app:
+  # Non-default title and sidebar colours mirrored from the CI ConfigMap
+  # (app-config-rhdh.yaml); asserted by branding.spec.ts.
+  title: RHDH QE Instance
+  branding:
+    theme:
+      light:
+        palette:
+          rhdh:
+            general:
+              sidebarItemSelectedBackgroundColor: "#f0f0f0"
+      dark:
+        palette:
+          rhdh:
+            general:
+              sidebarItemSelectedBackgroundColor: "#333333"
+  extensions:
+    - page:home: false
+    - page:homepage:
+        config:
+          path: /
+          title: Home
+    - api:home/visits: true
+    - translation:app/homepage-translations
+    # Records visits for the Top/Recently Visited widgets, as in the CI ConfigMap.
+    # With userSettings.persistence: browser the app's storage API is WebStorage
+    # (packages/app/src/apis/apisModule.ts), so visits stay in localStorage.
+    - app-root-element:home/visit-listener: true
+    # The global-header plugin's own default extensions (gh-component:global-header/*,
+    # gh-menu-item:global-header/*) are enabled by default — see
+    # e2e-tests/local-harness/dynamic-plugins.yaml. Only the wrapper + translation
+    # module need explicit enabling here, since they attach to the core `app`
+    # plugin rather than being scoped to the global-header plugin itself.
+    - app-root-wrapper:app/global-header
+    - translation:app/global-header-translations
+    # NFS AppLanguageApi reads availableLanguages here — not from i18n.locales above.
+    # Without this, UserSettingsLanguageToggle hides itself (languages.length <= 1).
+    - api:app/app-language:
+        config:
+          availableLanguages: [en, de, es, fr, it, ja]
+          # Override with APP_DEFAULT_LANGUAGE for the default-language harness
+          # (playwright.local-default-language.config.ts). Localization nightlies
+          # and yarn e2e:local keep the English default.
+          defaultLanguage: ${APP_DEFAULT_LANGUAGE:-en}
+    # Backstage 1.54 added home-page-widget:search/search-bar on @backstage/plugin-search.
+    # The RHDH homepage plugin already provides home-page-widget:homepage/search-bar; leaving
+    # both enabled duplicates the Search input and fails guest-signin-happy-path.spec.ts.
+    - home-page-widget:search/search-bar: false
+    # customizable: false so `priority` actually governs ordering (with customizable:
+    # true, the layout extension keeps the plugin-registration order and ignores
+    # priority entirely). Keys match each widget's extension id (falling back to
+    # its `params.name`) — see
+    # rhdh-plugins/workspaces/homepage/plugins/homepage/src/extensions/homePageCards.tsx.
+    # Breakpoints mirror app-config.local.yaml / the CI ConfigMap so the default NFS widgets
+    # render in a stable layout for home-page-customization.spec.ts.
+    - home-page-layout:homepage/dynamic-homepage-layout:
+        config:
+          customizable: false
+          widgetLayout:
+            "Red Hat Developer Hub - Explore templates":
+              priority: 300
+              breakpoints:
+                xl:
+                  w: 12
+                  h: 5
+                lg:
+                  w: 12
+                  h: 5
+                md:
+                  w: 12
+                  h: 5
+                sm:
+                  w: 12
+                  h: 5
+                xs:
+                  w: 12
+                  h: 7.5
+                xxs:
+                  w: 12
+                  h: 13.5
+            "Red Hat Developer Hub - Software Catalog":
+              priority: 200
+              breakpoints:
+                xl:
+                  w: 12
+                  h: 7
+                lg:
+                  w: 12
+                  h: 7
+                md:
+                  w: 12
+                  h: 8
+                sm:
+                  w: 12
+                  h: 9
+                xs:
+                  w: 12
+                  h: 11
+                xxs:
+                  w: 12
+                  h: 15
+            "Red Hat Developer Hub - Onboarding":
+              priority: 100
+              breakpoints:
+                xl:
+                  w: 12
+                  h: 6
+                lg:
+                  w: 12
+                  h: 6
+                md:
+                  w: 12
+                  h: 7
+                sm:
+                  w: 12
+                  h: 8
+                xs:
+                  w: 12
+                  h: 9
+                xxs:
+                  w: 12
+                  h: 14
+            "Quick Access Card":
+              priority: 90
+              breakpoints:
+                xl:
+                  w: 6
+                  h: 8
+                  x: 6
+                lg:
+                  w: 6
+                  h: 8
+                  x: 6
+                md:
+                  w: 6
+                  h: 8
+                  x: 6
+                sm:
+                  w: 12
+                  h: 8
+                  x: 6
+                xs:
+                  w: 12
+                  h: 8
+                  x: 6
+                xxs:
+                  w: 12
+                  h: 8
+                  x: 6
+            "Featured docs":
+              priority: 80
+              breakpoints:
+                xl:
+                  w: 6
+                  h: 4
+                lg:
+                  w: 6
+                  h: 4
+                md:
+                  w: 6
+                  h: 4
+                sm:
+                  w: 12
+                  h: 4
+                xs:
+                  w: 12
+                  h: 4
+                xxs:
+                  w: 12
+                  h: 4
+            "Catalog starred":
+              priority: 70
+              breakpoints:
+                xl:
+                  w: 6
+                  h: 4
+                lg:
+                  w: 6
+                  h: 4
+                md:
+                  w: 6
+                  h: 4
+                sm:
+                  w: 12
+                  h: 4
+                xs:
+                  w: 12
+                  h: 4
+                xxs:
+                  w: 12
+                  h: 4
+            "Recently visited":
+              priority: 60
+              breakpoints:
+                xl:
+                  w: 6
+                  h: 4
+                lg:
+                  w: 6
+                  h: 4
+                md:
+                  w: 6
+                  h: 4
+                sm:
+                  w: 12
+                  h: 4
+                xs:
+                  w: 12
+                  h: 4
+                xxs:
+                  w: 12
+                  h: 4
+            "top-visited-card":
+              priority: 50
+              breakpoints:
+                xl:
+                  w: 6
+                  h: 4
+                lg:
+                  w: 6
+                  h: 4
+                md:
+                  w: 6
+                  h: 4
+                sm:
+                  w: 12
+                  h: 4
+                xs:
+                  w: 12
+                  h: 4
+                xxs:
+                  w: 12
+                  h: 4
+homepage:
+  # The backend catalog defaults only include the three main sections. Mirror
+  # the CI fixture's cards so Guest and homepage tests cover the same widgets.
+  defaultWidgets:
+    - id: rhdh-onboarding-section
+      ref: rhdh-onboarding-section
+    - id: rhdh-entity-section
+      ref: rhdh-entity-section
+    - id: rhdh-template-section
+      ref: rhdh-template-section
+    - id: quickaccess-card
+      ref: quickaccess-card
+    - id: search-bar
+      ref: search-bar
+    - id: featured-docs-card
+      ref: featured-docs-card
+    - id: catalog-starred-entities-card
+      ref: catalog-starred-entities-card
+    - id: recently-visited-card
+      ref: recently-visited-card
+    - id: top-visited-card
+      ref: top-visited-card

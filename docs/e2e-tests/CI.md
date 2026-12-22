@@ -6,10 +6,40 @@ This document provides a comprehensive overview of our Continuous Integration (C
 
 When a new Pull Request (PR) is opened at [rhdh](https://github.com/redhat-developer/rhdh), tests are triggered based on the nature of the changes and the contributor's role.
 
-### Automatic Triggering of Tests
+### How PRs Are Tested and Merged
 
-- **Code Changes Affecting Tests:** PR tests are triggered automatically if the changes include code modifications that could impact tests. This means that for PRs involving code that affects functionality or test suites, the CI will automatically initiate the testing process.
-- **Documentation-Only Changes:** PRs that involve only documentation updates will skip the tests to conserve CI resources, as they do not affect the codebase or functionality.
+`e2e-ocp-helm` claims an ephemeral OpenShift cluster, so it does not run on push. On every branch, the OpenShift CI [pipeline controller](https://docs.ci.openshift.org/docs/how-tos/creating-a-pipeline/) starts it when a PR gets `lgtm`, and it must pass before Tide (`openshift-merge-bot`) merges the PR.
+
+1. **Push:** fast checks run; `e2e-ocp-helm` does not. To get e2e results early, comment `/test e2e-ocp-helm`.
+2. **Approval (`lgtm`):** the controller comments `/test e2e-ocp-helm` and publishes the required `ci/pipeline-gate` check. It skips the run if the job already ran on this commit, or if every changed file matches the job's `pipeline_skip_if_only_changed` pattern (docs, tooling, CI for other platforms and so on).
+3. **Merge:** Tide merges once `ci/pipeline-gate` is green and `e2e-ocp-helm` has passed, if it ran.
+4. **New push:** removes `lgtm`, so the next approval runs e2e on the new commit.
+
+#### Bot PRs
+
+[`auto-approve-bot-prs.yaml`](../../.github/workflows/auto-approve-bot-prs.yaml) approves same-repository, bot-triggered PRs from `rhdh-bot` and `rhdh-gh-app[bot]` on `chore/automated-*` branches by adding `lgtm` and `approved`. Repository rules must restrict pushes to those branches to the bots; PR authorship alone does not prove who pushed every commit.
+
+On `main`, if an eligible PR's title contains `[skip-e2e]` and every commit is attributed to `rhdh-bot`, the bot first posts `/override ci/prow/e2e-ocp-helm` (allowed through the `rhdh-ci-overriders` team), so the controller starts nothing. On release branches, or if Prow has not confirmed the override after three minutes, the workflow adds `lgtm`; without an override, e2e starts and exits early on `[skip-e2e]` (a cluster is still claimed). A failed override command blocks auto-approval. Prow's `/override` records the `main` job, which the controller does not match to release-branch jobs.
+
+The workflow runs from the PR's base branch, so changes to it must be backported to `release-*` branches.
+
+#### Commands and Troubleshooting
+
+| Situation                                      | What to do                                                                   |
+| ---------------------------------------------- | ---------------------------------------------------------------------------- |
+| Want e2e results, or retry a flake             | `/test e2e-ocp-helm`                                                         |
+| Approved, but `ci/pipeline-gate` never appears | `/pipeline remaining`                                                        |
+| Everything green, nothing merges               | Check for a blocking label (`do-not-merge/*`, `jira/invalid-bug`) or `/hold` |
+
+#### Where This Is Configured
+
+All in [openshift/release](https://github.com/openshift/release) except the workflow:
+
+- `ci-operator/config/redhat-developer/rhdh/`: the `e2e-ocp-helm` job and its skip pattern
+- `core-services/pipeline-controller/lgtm-config.yaml`: pipeline controller enrolment
+- `core-services/prow/02_config/redhat-developer/rhdh/`: Tide, required checks, controller plugin registration
+- `core-services/prow/02_config/_plugins.yaml`: who may `/override` (`rhdh-ci-overriders`)
+- `.github/workflows/auto-approve-bot-prs.yaml` (this repo): bot PR approval and the `[skip-e2e]` override
 
 ### Manual Triggering of Tests
 
@@ -30,11 +60,11 @@ For scenarios where tests are not automatically triggered, or when you need to m
 3. **Triggering Optional Nightly Job Execution on Pull Requests:**
    The following optional nightly jobs can be manually triggered on PRs targeting the `main` branch and `release-*` branches. These jobs help validate changes across various deployment environments by commenting the trigger command on PR.
 
-   **Job Name Format:** Jobs follow the naming scheme `redhat-developer-rhdh-PLATFORM-[VERSION]-INSTALL_METHOD-[SPECIAL_TEST]-nightly` where:
-   - `PLATFORM`: The target platform (e.g., `ocp`, `aks`, `gke`)
-   - `VERSION`: The platform version (e.g., `v4-17`, `v4-18`, `v4-19`)
-   - `INSTALL_METHOD`: The deployment method (e.g., `helm`, `operator`)
-   - `SPECIAL_TEST`: Optional special test type (e.g., `auth-providers`, `upgrade`)
+   **Job Name Format:** Jobs follow the naming scheme `e2e-<platform>[-<cluster-variant>]-<install-method>[-<test-variant>]-nightly` where:
+   - `<platform>`: The target platform (e.g., `ocp`, `ocp-v4-18`, `aks`, `eks`, `gke`, `osd-gcp`)
+   - `<cluster-variant>`: Optional cluster flavor (e.g., `fips`, `disconnected`, `arm64`), placed before the install method
+   - `<install-method>`: The deployment method (e.g., `helm`, `operator`)
+   - `<test-variant>`: Optional special test type (e.g., `upgrade`, `localization`)
 
    Use `/test ?` to see the complete list of available jobs for your specific branch and PR context.
 
@@ -50,12 +80,12 @@ If the initial automatically triggered tests fail, OpenShift-CI will add a comme
 
 - **Purpose:** Validate new PRs for code quality, functionality, and integration.
 - **Trigger:**
-  - **Automatic:** When a PR includes code changes affecting tests (excluding doc-only changes), tests are automatically triggered.
+  - **Automatic:** When the PR gets `lgtm`, the pipeline controller triggers `e2e-ocp-helm`, unless every changed file matches its `pipeline_skip_if_only_changed` pattern.
   - **Manual:** When `/ok-to-test` is commented by an `openshift` and `redhat-developer` org member for external contributors or when `/test`, `/test images`, or `/test e2e-ocp-helm` is commented after validation.
 - **Environment:** Runs on ephemeral OpenShift clusters managed by Hive. Kubernetes jobs use ephemeral EKS and AKS clusters on spot instances managed by [Mapt](https://github.com/redhat-developer/mapt). GKE uses a long-running cluster.
 - **Configurations:**
   - Tests are executed on both **RBAC** (Role-Based Access Control) and **non-RBAC** namespaces. Different sets of tests are executed for both the **non-RBAC RHDH instance** and the **RBAC RHDH instance**, each deployed in separate namespaces.
-- **Access:** In order to access the environment, you can run the bash at `.ci/pipelines/ocp-cluster-claim-login.sh`. You will be prompted the prow url (the url from the openshift agent, which looks like https://prow.ci.openshift.org/...). Once you have claimed a cluster, this script will forward the cluster web console url along with the credentials.
+- **Access:** In order to access the environment, you can run the bash at `.ci/pipelines/ocp-cluster-claim-login.sh`. You will be prompted for the Prow URL (the URL from the OpenShift agent, which looks like https://prow.ci.openshift.org/...). Once you have claimed a cluster, this script will forward the cluster web console URL along with the credentials.
 - **Steps:**
   1. **Detection:** OpenShift-CI detects the PR event.
   2. **Environment Setup:** The test environment is set up using the `openshift-ci-tests.sh` script (see the [High-Level Overview](#high-level-overview-of-openshift-ci-testssh)).
@@ -68,7 +98,6 @@ If the initial automatically triggered tests fail, OpenShift-CI will add a comme
   4. **Artifact Collection:**
      - Collects test artifacts (logs, screenshots, recordings).
      - Stores artifacts in the designated `ARTIFACT_DIR` for a retention period of **6 months**.
-     - The reports are also sent to _ReportPortal_
   5. **Reporting:**
      - Reports status back to the PR checks.
      - Generates and uploads HTML reports.
@@ -92,6 +121,8 @@ Nightly tests are run to ensure the stability and reliability of our codebase ov
 - **EKS Nightly Tests:** Nightly tests on AWS Elastic Kubernetes Service (EKS) using ephemeral clusters provisioned by Mapt.
 - **GKE Nightly Tests:** Nightly tests on Google Kubernetes Engine using a long-running shared cluster.
 - **OSD-GCP Nightly Tests:** Nightly tests on OpenShift Dedicated on GCP.
+- **ARM64 Nightly Tests:** OCP and EKS variants run on arm64 clusters; see
+  [ARM64 Nightly Jobs](#arm64-nightly-jobs).
 
 ### Additional Nightly Jobs for Main Branch
 
@@ -108,6 +139,18 @@ Localization tests verify that the RHDH UI displays correctly translated strings
 - **Playwright Projects:** `showcase-localization-de`, `showcase-localization-es`, `showcase-localization-fr`, `showcase-localization-it`, `showcase-localization-ja`
 
 The localization test implementation is in `.ci/pipelines/jobs/ocp-localization.sh` (`run_localization_tests()` function).
+
+Those projects seed `localStorage.language` and keep deploy `defaultLanguage: en`. Coverage for a non-English `defaultLanguage` (no stored language) lives in the cluster-free harness — see [default-language.md](./default-language.md).
+
+### ARM64 Nightly Jobs
+
+The same test suites also run on arm64 clusters:
+
+- `e2e-ocp-arm64-helm-nightly`: all-arm64 OCP cluster from the RHDH arm64 Hive pool (m6g Graviton nodes).
+- `e2e-eks-arm64-helm-nightly`: EKS cluster provisioned by [Mapt](https://github.com/redhat-developer/mapt) with arm64 workers.
+- `e2e-ocp-arm64-operator-nightly` and `e2e-eks-arm64-operator-nightly`: the same clusters with the Operator. These are **defined but not runnable** until a multi-arch IIB is published under arch-less tags and an operator installer resolves those tags; they stay on demand only (no cron).
+
+Architecture is a cluster variant in the job name, placed before the install method like `fips` and `disconnected`. After cluster login, [`.ci/pipelines/lib/arch.sh`](../../.ci/pipelines/lib/arch.sh) fails the job when a node that can run workloads does not report the requested `kubernetes.io/arch`. Helm jobs use the multi-arch `registry.redhat.io/rhel10/postgresql-18`, because the default `quay.io/fedora/postgresql-18` is amd64-only. The amd64-only Extensions catalog index (`quay.io/rhdh/plugin-catalog-index`) needs no override: the pinned `install-dynamic-plugins` CLI copies the catalog index and plugin images with `--override-arch=amd64`.
 
 ### CI Job Definitions
 

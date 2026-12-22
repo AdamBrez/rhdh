@@ -4,7 +4,7 @@ import { CatalogBrowsePage } from "../../../support/pages/catalog-browse-page";
 import { CatalogImport } from "../../../support/pages/catalog-import";
 import { ScaffolderFlowPage } from "../../../support/pages/scaffolder-flow-page";
 import { GITHUB_API_ENDPOINTS } from "../../../utils/api-endpoints";
-import { APIHelper } from "../../../utils/api-helper";
+import { githubRequest } from "../../../utils/api-helper";
 import { JOB_NAME_PATTERNS } from "../../../utils/constants";
 import { skipIfJobName } from "../../../utils/helper";
 
@@ -19,7 +19,7 @@ test.describe.serial("Test Scaffolder Relation Processor Plugin", () => {
   let catalogImport: CatalogImport;
 
   const template =
-    "https://github.com/backstage/community-plugins/blob/main/workspaces/scaffolder-backend-module-annotator/plugins/scaffolder-backend-module-annotator/examples/templates/01-scaffolder-template.yaml";
+    "https://github.com/backstage/community-plugins/blob/main/workspaces/scaffolder/plugins/scaffolder-backend-module-annotator/examples/templates/01-scaffolder-template.yaml";
 
   const reactAppDetails = {
     owner: "janus-qe/maintainers",
@@ -63,7 +63,9 @@ test.describe.serial("Test Scaffolder Relation Processor Plugin", () => {
     await scaffolderFlowPage.verifyComponentNameVisible(reactAppDetails.componentName);
   });
 
-  test("Verify scaffoldedFrom relation in dependency graph and raw YAML", async () => {
+  // RHDHBUGS-3924: Re-enable these checks when the localized header restores "Inspect entity".
+  // oxlint-disable-next-line playwright/no-skipped-test -- RHDHBUGS-3924
+  test.skip("Verify scaffoldedFrom relation in dependency graph and raw YAML", async () => {
     await scaffolderFlowPage.openComponentInCatalog(reactAppDetails.componentName);
 
     await catalogImport.verifyEntityYaml(
@@ -80,10 +82,14 @@ test.describe.serial("Test Scaffolder Relation Processor Plugin", () => {
     );
 
     await catalogBrowsePage.openCatalogSidebar("Component");
-    await catalogBrowsePage.searchCatalog("test-relation-\n");
-    await catalogBrowsePage.openEntityLinkByHref("/catalog/default/component/test-relation-");
+    // Match the exact name: GitHub discovery also ingests leftover test-relation-* repos.
+    await catalogBrowsePage.searchCatalog(`${reactAppDetails.componentName}\n`);
+    await catalogBrowsePage.openEntityLinkByHref(
+      `/catalog/default/component/${reactAppDetails.componentName}`,
+    );
 
-    await catalogBrowsePage.openDependenciesTab();
+    // NFS has no dedicated Dependencies tab; the relations graph card renders on Overview.
+    await catalogBrowsePage.openOverviewTab();
 
     await scaffolderFlowPage.verifyDependencyGraphLabels(
       'g[data-testid="label"]',
@@ -93,7 +99,8 @@ test.describe.serial("Test Scaffolder Relation Processor Plugin", () => {
     );
   });
 
-  test("Verify scaffolderOf relation on the template", async () => {
+  // oxlint-disable-next-line playwright/no-skipped-test -- RHDHBUGS-3924
+  test.skip("Verify scaffolderOf relation on the template", async () => {
     await scaffolderFlowPage.openTemplateFromCatalog("Create React App Template", "website");
 
     await catalogImport.verifyEntityYaml(
@@ -104,7 +111,7 @@ test.describe.serial("Test Scaffolder Relation Processor Plugin", () => {
   });
 
   test.afterAll(async () => {
-    await APIHelper.githubRequest(
+    await githubRequest(
       "DELETE",
       GITHUB_API_ENDPOINTS.deleteRepo(reactAppDetails.repoOwner, reactAppDetails.repo),
     );

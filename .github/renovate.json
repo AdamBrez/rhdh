@@ -15,6 +15,26 @@
   "reviewers": ["team:rhdh-security"],
   "packageRules": [
     {
+      "description": "nodejs base images move the Node version inside the image without the .nvm/ headers and .nvmrc that must move with it; the weekly rhdh-base-images run owns those bumps (RHIDP-18915)",
+      "enabled": false,
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["/nodejs/"]
+    },
+    {
+      "description": "require dashboard approval for .nvmrc Node version bumps",
+      "matchManagers": ["nvm"],
+      "groupName": "Node.js",
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "description": "Disable Yarn packageManager updates via renovate; use skill rhdh-yarn-bump from https://github.com/redhat-developer/rhdh-skills/blob/main/skills/ci/rhdh-yarn-bump/SKILL.md instead",
+      "enabled": false,
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["packageManager", "devEngines.packageManager"],
+      "matchPackageNames": ["yarn"]
+    },
+    {
       "description": "exclude rpm-lockfile updates",
       "matchFileNames": [".github/workflows/update-rpm-lockfile.yaml"],
       "enabled": false
@@ -30,6 +50,11 @@
       "description": "disable docker digest updates",
       "matchCategories": ["docker"],
       "digest": {"enabled": false}
+    },
+    {
+      "description": "Allow digest updates for the renovate-config-validator image",
+      "matchPackageNames": ["ghcr.io/renovatebot/renovate"],
+      "digest": {"enabled": true}
     },
     {
       "description": "Disable Dockerfile non-major updates",
@@ -134,6 +159,11 @@
       "automerge": false
     },
     {
+      "description": "Limit @remixicon/react to versions below 4.9.0 due to a license change in that release",
+      "matchPackageNames": ["@remixicon/react"],
+      "allowedVersions": "<4.9.0"
+    },
+    {
       "description": "disable minor updates for Winston",
       "matchPackageNames": ["winston"],
       "enabled": false,
@@ -157,6 +187,33 @@
       "groupName": "yarn updates"
     },
     {
+      "description": "Keep GitHub Actions updates in a separate PR",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["patch", "minor"],
+      "matchPackageNames": ["!mcr.microsoft.com/playwright"],
+      "groupName": "GitHub Actions (non-major)",
+      "additionalBranchPrefix": "github-actions-",
+      "automerge": false
+    },
+    {
+      "description": "Group Playwright npm and Docker image updates together so browsers stay in sync; waive npm cool-off for patch/minor only so they clear with MCR",
+      "matchPackageNames": [
+        "@playwright/test",
+        "playwright",
+        "playwright-core",
+        "mcr.microsoft.com/playwright"
+      ],
+      "matchUpdateTypes": ["patch", "minor"],
+      "groupName": "Playwright (non-major)",
+      "additionalBranchPrefix": "playwright-",
+      "minimumReleaseAge": "0 days",
+      "automerge": false,
+      "addLabels": ["do-not-merge/hold"],
+      "prBodyNotes": [
+        "**Hold:** Playwright npm packages skip the usual 3-day `minimumReleaseAge` so they can ship with the MCR image. Wait at least 3 days after the npm release before merging this PR."
+      ]
+    },
+    {
       "description": "ignore updates to all backstage updates and 3rd party plugins",
       "groupName": "Backstage packages",
       "dependencyDashboardApproval": true,
@@ -170,17 +227,9 @@
         "/^@pagerduty//",
         "/^@internal//"
       ]
-    },
-    {
-      "description": "patch and minor updates for the janus cli",
-      "groupName": "janus cli updates",
-      "matchPackageNames": ["@janus-idp/cli"],
-      "matchDepTypes": ["dependencies", "peerDependencies", "devDependencies"],
-      "matchUpdateTypes": ["patch", "minor"]
-  }
+    }
   ],
   "ignorePaths": ["**/dist-dynamic/**"],
   "vulnerabilityAlerts": {"enabled": true, "addLabels": ["kind/security"]},
   "osvVulnerabilityAlerts": false
-       
 }

@@ -33,6 +33,14 @@ else
   RELEASE_VERSION="${RELEASE_BRANCH_NAME#release-}"
 fi
 
+# Architecture cluster variant of the job, e.g. e2e-ocp-arm64-helm-nightly.
+EXPECTED_ARCH="${EXPECTED_ARCH:-}"
+if [[ -z "${EXPECTED_ARCH}" ]]; then
+  case "${JOB_NAME}" in
+    *-arm64-*) EXPECTED_ARCH="arm64" ;;
+  esac
+fi
+
 K8S_CLUSTER_TOKEN="${K8S_CLUSTER_TOKEN:-}"
 K8S_CLUSTER_URL="${K8S_CLUSTER_URL:-}"
 SHARED_DIR="${SHARED_DIR:-$DIR/shared_dir}"
@@ -51,8 +59,6 @@ HELM_CHART_GKE_DIFF_VALUE_FILE_NAME="diff-values_showcase_GKE.yaml"
 HELM_CHART_RBAC_GKE_DIFF_VALUE_FILE_NAME="diff-values_showcase-rbac_GKE.yaml"
 HELM_CHART_EKS_DIFF_VALUE_FILE_NAME="diff-values_showcase_EKS.yaml"
 HELM_CHART_RBAC_EKS_DIFF_VALUE_FILE_NAME="diff-values_showcase-rbac_EKS.yaml"
-HELM_CHART_SANITY_PLUGINS_DIFF_VALUE_FILE_NAME="diff-values_showcase-sanity-plugins.yaml"
-HELM_CHART_SANITY_PLUGINS_MERGED_VALUE_FILE_NAME="merged-values_showcase-sanity-plugins.yaml"
 
 HELM_CHART_URL="oci://quay.io/rhdh/chart"
 K8S_CLUSTER_TOKEN_ENCODED=$(printf "%s" $K8S_CLUSTER_TOKEN | base64 | tr -d '\n')
@@ -66,7 +72,7 @@ if [[ -z "${CATALOG_INDEX_IMAGE:-}" ]]; then
   CATALOG_INDEX_IMAGE="quay.io/rhdh/plugin-catalog-index:${RELEASE_VERSION}"
 fi
 if [[ -n "${CATALOG_INDEX_IMAGE}" ]]; then
-  # Derived components for Helm --set global.catalogIndex.image.{registry,repository,tag}
+  # Derived components for Helm --set catalogIndex.image.{registry,repository,tag}
   CATALOG_INDEX_TAG="${CATALOG_INDEX_IMAGE##*:}"
   _CI_WITHOUT_TAG="${CATALOG_INDEX_IMAGE%:*}"
   CATALOG_INDEX_REGISTRY="${_CI_WITHOUT_TAG%%/*}"
@@ -76,14 +82,27 @@ else
   unset CATALOG_INDEX_TAG CATALOG_INDEX_REGISTRY CATALOG_INDEX_REPO
 fi
 
-# Default PostgreSQL image for RHDH deployments when the source (Helm chart /
-# CR) does not pin one. Matches the showcase value files
-# (value_files/diff-values_showcase-rbac_*.yaml): quay.io/fedora/postgresql-15.
-# The community chart historically defaulted to registry.redhat.io/rhel9/...,
+# Shared PostgreSQL image defaults for CI overrides and disconnected fallback.
+# The community chart historically defaulted to registry.redhat.io/rhel9/...
 # which is not pullable without a Red Hat pull secret in every environment.
-POSTGRESQL_IMAGE_REGISTRY="${POSTGRESQL_IMAGE_REGISTRY:-quay.io}"
-POSTGRESQL_IMAGE_REPO="${POSTGRESQL_IMAGE_REPO:-fedora/postgresql-15}"
+# Midstream jobs can override these values with the RHEL 10 PostgreSQL 18 image.
+#
+# quay.io/fedora/postgresql-18 is amd64-only, so architecture-variant jobs use
+# the multi-arch registry.redhat.io/rhel10/postgresql-18 of the same major
+# instead. Non-OCP Helm installs pass the namespace pull secret from
+# namespace::setup_image_pull_secret as global.imagePullSecrets, and OCP
+# clusters carry the Red Hat pull secret globally.
+if [[ "${EXPECTED_ARCH}" == "arm64" ]]; then
+  _POSTGRESQL_IMAGE_DEFAULT_REGISTRY="registry.redhat.io"
+  _POSTGRESQL_IMAGE_DEFAULT_REPO="rhel10/postgresql-18"
+else
+  _POSTGRESQL_IMAGE_DEFAULT_REGISTRY="quay.io"
+  _POSTGRESQL_IMAGE_DEFAULT_REPO="fedora/postgresql-18"
+fi
+POSTGRESQL_IMAGE_REGISTRY="${POSTGRESQL_IMAGE_REGISTRY:-${_POSTGRESQL_IMAGE_DEFAULT_REGISTRY}}"
+POSTGRESQL_IMAGE_REPO="${POSTGRESQL_IMAGE_REPO:-${_POSTGRESQL_IMAGE_DEFAULT_REPO}}"
 POSTGRESQL_IMAGE_TAG="${POSTGRESQL_IMAGE_TAG:-latest}"
+unset _POSTGRESQL_IMAGE_DEFAULT_REGISTRY _POSTGRESQL_IMAGE_DEFAULT_REPO
 
 # =============================================================================
 # Release and Namespace Configuration
@@ -93,11 +112,10 @@ RELEASE_NAME=rhdh
 RELEASE_NAME_RBAC=rhdh-rbac
 
 # Default namespaces (override via environment for different environments)
-: "${NAME_SPACE:=showcase}"                               # Standard deployment namespace
-: "${NAME_SPACE_RBAC:=showcase-rbac}"                     # RBAC-enabled deployment namespace
-: "${NAME_SPACE_RUNTIME:=showcase-runtime}"               # Runtime configuration tests namespace
-: "${NAME_SPACE_POSTGRES_DB:=postgress-external-db}"      # External PostgreSQL database namespace
-NAME_SPACE_SANITY_PLUGINS_CHECK="showcase-sanity-plugins" # Sanity check namespace (fixed)
+: "${NAME_SPACE:=showcase}"                          # Standard deployment namespace
+: "${NAME_SPACE_RBAC:=showcase-rbac}"                # RBAC-enabled deployment namespace
+: "${NAME_SPACE_RUNTIME:=showcase-runtime}"          # Runtime configuration tests namespace
+: "${NAME_SPACE_POSTGRES_DB:=postgress-external-db}" # External PostgreSQL database namespace
 
 # Operator configuration
 OPERATOR_MANAGER='rhdh-operator'
@@ -112,6 +130,8 @@ GH_USER2_ID=$(cat /tmp/secrets/GH_USER2_ID)
 GH_USER2_PASS=$(cat /tmp/secrets/GH_USER2_PASS)
 GH_USER2_2FA_SECRET=$(cat /tmp/secrets/GH_USER2_2FA_SECRET)
 GH_RHDH_QE_USER_TOKEN=$(cat /tmp/secrets/GH_RHDH_QE_USER_TOKEN)
+# Optional: without it the E2E coverage upload is skipped (testing::_upload_e2e_coverage).
+CODECOV_TOKEN=$(cat /tmp/secrets/CODECOV_TOKEN 2> /dev/null || true)
 QE_USER3_ID=$(cat /tmp/secrets/QE_USER3_ID)
 QE_USER3_PASS=$(cat /tmp/secrets/QE_USER3_PASS)
 QE_USER4_ID=$(cat /tmp/secrets/QE_USER4_ID)
@@ -128,8 +148,6 @@ QE_USER9_ID=$(cat /tmp/secrets/QE_USER9_ID)
 QE_USER9_PASS=$(cat /tmp/secrets/QE_USER9_PASS)
 K8S_CLUSTER_TOKEN_TEMPORARY=$(cat /tmp/secrets/K8S_CLUSTER_TOKEN_TEMPORARY)
 
-RHDH_PR_OS_CLUSTER_URL=$(cat /tmp/secrets/RHDH_PR_OS_CLUSTER_URL)
-RHDH_PR_OS_CLUSTER_TOKEN=$(cat /tmp/secrets/RHDH_PR_OS_CLUSTER_TOKEN)
 ENCODED_CLUSTER_NAME=$(echo "my-cluster" | base64)
 K8S_CLUSTER_API_SERVER_URL=$(printf "%s" "$K8S_CLUSTER_URL" | base64 | tr -d '\n')
 K8S_SERVICE_ACCOUNT_TOKEN=$K8S_CLUSTER_TOKEN_ENCODED
@@ -155,10 +173,29 @@ AZURE_DB_1_HOST=$(cat /tmp/secrets/AZURE_DB_1_HOST)
 AZURE_DB_2_HOST=$(cat /tmp/secrets/AZURE_DB_2_HOST)
 AZURE_DB_3_HOST=$(cat /tmp/secrets/AZURE_DB_3_HOST)
 AZURE_DB_4_HOST=$(cat /tmp/secrets/AZURE_DB_4_HOST)
-# Database TLS certificates (file paths to PEM files from Vault)
-# Store paths instead of content to avoid "Argument list too long" shell errors
-RDS_DB_CERTIFICATES_PATH="/tmp/secrets/rds-db-certificates.pem"
+# Database TLS certificates
+# Store paths instead of content to avoid "Argument list too long" shell errors.
+# The RDS trust store is the official AWS global bundle, downloaded at env-setup
+# time — the AWS CAs are public and rotate, so a stored copy goes stale, and the
+# full bundle does not fit the GSM secret size limit (RHDHBUGS-3744). No Vault
+# fallback on purpose: if the download fails, the file is absent and configured RDS
+# targets fail prerequisite validation instead of failing later with
+# SELF_SIGNED_CERT_IN_CHAIN.
+RDS_DB_CERTIFICATES_PATH="/tmp/rds-global-bundle.pem"
+if ! curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 30 -o "$RDS_DB_CERTIFICATES_PATH" "https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem"; then
+  echo "WARNING: could not download the AWS RDS global certificate bundle; configured RDS targets will fail CA validation"
+  rm -f "$RDS_DB_CERTIFICATES_PATH"
+fi
 AZURE_DB_CERTIFICATES_PATH="/tmp/secrets/azure-db-certificates.pem"
+
+# Cloud SQL Auth Proxy inputs. Keep credentials in files/Secrets, never Helm arguments.
+CLOUDSQL_USER="${CLOUDSQL_USER:-$(cat /tmp/secrets/CLOUDSQL_USER 2> /dev/null || true)}"
+CLOUDSQL_PASSWORD="${CLOUDSQL_PASSWORD:-$(cat /tmp/secrets/CLOUDSQL_PASSWORD 2> /dev/null || true)}"
+CLOUDSQL_INSTANCE_1="${CLOUDSQL_INSTANCE_1:-$(cat /tmp/secrets/CLOUDSQL_INSTANCE_1 2> /dev/null || true)}"
+CLOUDSQL_INSTANCE_2="${CLOUDSQL_INSTANCE_2:-$(cat /tmp/secrets/CLOUDSQL_INSTANCE_2 2> /dev/null || true)}"
+CLOUDSQL_INSTANCE_3="${CLOUDSQL_INSTANCE_3:-$(cat /tmp/secrets/CLOUDSQL_INSTANCE_3 2> /dev/null || true)}"
+CLOUDSQL_INSTANCE_4="${CLOUDSQL_INSTANCE_4:-$(cat /tmp/secrets/CLOUDSQL_INSTANCE_4 2> /dev/null || true)}"
+CLOUDSQL_SERVICE_ACCOUNT_JSON_PATH="${CLOUDSQL_SERVICE_ACCOUNT_JSON_PATH:-/tmp/secrets/cloudsql-service-account.json}"
 
 JUNIT_RESULTS="junit-results.xml"
 
@@ -181,48 +218,10 @@ AWS_SECRET_ACCESS_KEY=$(cat /tmp/secrets/AWS_SECRET_ACCESS_KEY)
 AWS_DEFAULT_REGION=$(cat /tmp/secrets/AWS_DEFAULT_REGION)
 AWS_EKS_PARENT_DOMAIN=$(cat /tmp/secrets/AWS_EKS_PARENT_DOMAIN)
 
-# authentication providers variables
-RHBK_BASE_URL=$(cat /tmp/secrets/AUTH_PROVIDERS_RHBK_BASE_URL)
-RHBK_CLIENT_SECRET=$(cat /tmp/secrets/AUTH_PROVIDERS_RHBK_CLIENT_SECRET)
-RHBK_CLIENT_ID=$(cat /tmp/secrets/AUTH_PROVIDERS_RHBK_CLIENT_ID)
-RHBK_REALM=$(cat /tmp/secrets/AUTH_PROVIDERS_RHBK_REALM)
-DEFAULT_USER_PASSWORD=$(cat /tmp/secrets/AUTH_PROVIDERS_DEFAULT_USER_PASSWORD)
-DEFAULT_USER_PASSWORD_2=$(cat /tmp/secrets/AUTH_PROVIDERS_DEFAULT_USER_PASSWORD_2)
-
-AUTH_PROVIDERS_ARM_CLIENT_ID=$(cat /tmp/secrets/AUTH_PROVIDERS_ARM_CLIENT_ID)
-AUTH_PROVIDERS_ARM_CLIENT_SECRET=$(cat /tmp/secrets/AUTH_PROVIDERS_ARM_CLIENT_SECRET)
-AUTH_PROVIDERS_ARM_SUBSCRIPTION_ID=$(cat /tmp/secrets/AUTH_PROVIDERS_ARM_SUBSCRIPTION_ID)
-AUTH_PROVIDERS_ARM_TENANT_ID=$(cat /tmp/secrets/AUTH_PROVIDERS_ARM_TENANT_ID)
-RHBK_LDAP_REALM=$(cat /tmp/secrets/RHBK_LDAP_REALM)
-RHBK_LDAP_CLIENT_ID=$(cat /tmp/secrets/RHBK_LDAP_CLIENT_ID)
-RHBK_LDAP_CLIENT_SECRET=$(cat /tmp/secrets/RHBK_LDAP_CLIENT_SECRET)
-RHBK_LDAP_USER_BIND=$(cat /tmp/secrets/RHBK_LDAP_USER_BIND)
-RHBK_LDAP_USER_PASSWORD=$(cat /tmp/secrets/RHBK_LDAP_USER_PASSWORD)
-RHBK_LDAP_TARGET=$(cat /tmp/secrets/RHBK_LDAP_TARGET)
-
-AUTH_PROVIDERS_AZURE_CLIENT_ID=$(cat /tmp/secrets/AUTH_PROVIDERS_AZURE_CLIENT_ID)
-AUTH_PROVIDERS_AZURE_CLIENT_SECRET=$(cat /tmp/secrets/AUTH_PROVIDERS_AZURE_CLIENT_SECRET)
-AUTH_PROVIDERS_AZURE_TENANT_ID=$(cat /tmp/secrets/AUTH_PROVIDERS_AZURE_TENANT_ID)
-
-AUTH_PROVIDERS_GH_ORG_NAME=$(cat /tmp/secrets/AUTH_PROVIDERS_GH_ORG_NAME)
-AUTH_PROVIDERS_GH_ORG_CLIENT_SECRET=$(cat /tmp/secrets/AUTH_PROVIDERS_GH_ORG_CLIENT_SECRET)
-AUTH_PROVIDERS_GH_ORG_CLIENT_ID=$(cat /tmp/secrets/AUTH_PROVIDERS_GH_ORG_CLIENT_ID)
-AUTH_PROVIDERS_GH_USER_PASSWORD=$(cat /tmp/secrets/AUTH_PROVIDERS_GH_USER_PASSWORD)
-AUTH_PROVIDERS_GH_USER_2FA=$(cat /tmp/secrets/AUTH_PROVIDERS_GH_USER_2FA)
-AUTH_PROVIDERS_GH_ADMIN_2FA=$(cat /tmp/secrets/AUTH_PROVIDERS_GH_ADMIN_2FA)
-AUTH_PROVIDERS_GH_ORG_APP_ID=$(cat /tmp/secrets/AUTH_PROVIDERS_GH_ORG_APP_ID)
-AUTH_PROVIDERS_GH_ORG1_PRIVATE_KEY=$(cat /tmp/secrets/AUTH_PROVIDERS_GH_ORG1_PRIVATE_KEY)
-AUTH_PROVIDERS_GH_ORG_WEBHOOK_SECRET=$(cat /tmp/secrets/AUTH_PROVIDERS_GH_ORG_WEBHOOK_SECRET)
-
-KEYCLOAK_AUTH_BASE_URL=$(cat /tmp/secrets/KEYCLOAK_AUTH_BASE_URL)
-KEYCLOAK_AUTH_CLIENTID=$(cat /tmp/secrets/KEYCLOAK_AUTH_CLIENTID)
-KEYCLOAK_AUTH_CLIENT_SECRET=$(cat /tmp/secrets/KEYCLOAK_AUTH_CLIENT_SECRET)
-KEYCLOAK_AUTH_LOGIN_REALM=$(cat /tmp/secrets/KEYCLOAK_AUTH_LOGIN_REALM)
-KEYCLOAK_AUTH_REALM=$(cat /tmp/secrets/KEYCLOAK_AUTH_REALM)
-
-PINGFEDERATE_BASE_URL=$(cat /tmp/secrets/PINGFEDERATE_BASE_URL)
-PINGFEDERATE_CLIENT_ID=$(cat /tmp/secrets/PINGFEDERATE_CLIENT_ID)
-PINGFEDERATE_CLIENT_SECRET=$(cat /tmp/secrets/PINGFEDERATE_CLIENT_SECRET)
+# KEYCLOAK_AUTH_* are exported by keycloak::deploy (lib/keycloak.sh)
+# Passwords of rhdh-qe and rhdh-qe-2 in the in-cluster Keycloak
+KEYCLOAK_USER_PASS=$(cat /tmp/secrets/KEYCLOAK_USER_PASS)
+KEYCLOAK_USER2_PASS=$(cat /tmp/secrets/KEYCLOAK_USER2_PASS)
 
 REGISTRY_REDHAT_IO_SERVICE_ACCOUNT_DOCKERCONFIGJSON=$(cat /tmp/secrets/REGISTRY_REDHAT_IO_SERVICE_ACCOUNT_DOCKERCONFIGJSON)
 
@@ -236,10 +235,6 @@ GITHUB_OAUTH_APP_ID_ENCODED=$(printf "%s" $GITHUB_OAUTH_APP_ID | base64 | tr -d 
 GITHUB_OAUTH_APP_SECRET_ENCODED=$(printf "%s" $GITHUB_OAUTH_APP_SECRET | base64 | tr -d '\n')
 
 BACKEND_SECRET=$(printf temp | base64 | tr -d '\n')
-
-AUTH_PROVIDERS_GITLAB_HOST=$(cat /tmp/secrets/AUTH_PROVIDERS_GITLAB_HOST)
-AUTH_PROVIDERS_GITLAB_TOKEN=$(cat /tmp/secrets/AUTH_PROVIDERS_GITLAB_TOKEN)
-AUTH_PROVIDERS_GITLAB_PARENT_ORG=$(cat /tmp/secrets/AUTH_PROVIDERS_GITLAB_PARENT_ORG)
 
 # GitHub App env vars for rotation (per-job override via override_github_app_env_with_prefix in utils.sh).
 # Values imported from Vault; mount secrets under /tmp/secrets/ with the same name as the var.
@@ -304,7 +299,8 @@ GITHUB_APP_WEBHOOK_SECRET_5=$(cat /tmp/secrets/GITHUB_APP_WEBHOOK_SECRET_HELM)
 #Default GitHub App env vars for showcase-rbac
 GITHUB_APP_APP_ID_RBAC=$(cat /tmp/secrets/GITHUB_APP_APP_ID_OPERATOR)
 GITHUB_APP_CLIENT_ID_RBAC=$(cat /tmp/secrets/GITHUB_APP_CLIENT_ID_OPERATOR)
-GITHUB_APP_PRIVATE_KEY_RBAC=$(cat /tmp/secrets/GITHUB_APP_CLIENT_SECRET_OPERATOR)
+GITHUB_APP_PRIVATE_KEY_RBAC=$(cat /tmp/secrets/GITHUB_APP_PRIVATE_KEY_OPERATOR)
+GITHUB_APP_CLIENT_SECRET_RBAC=$(cat /tmp/secrets/GITHUB_APP_CLIENT_SECRET_OPERATOR)
 GITHUB_APP_WEBHOOK_URL_RBAC=$(cat /tmp/secrets/GITHUB_APP_WEBHOOK_URL_OPERATOR)
 GITHUB_APP_WEBHOOK_SECRET_RBAC=$(cat /tmp/secrets/GITHUB_APP_WEBHOOK_SECRET_OPERATOR)
 
@@ -342,5 +338,11 @@ GITHUB_APP_PRIVATE_KEY_RBAC_5=$(cat /tmp/secrets/GITHUB_APP_PRIVATE_KEY_HELM_PR_
 GITHUB_APP_CLIENT_SECRET_RBAC_5=$(cat /tmp/secrets/GITHUB_APP_CLIENT_SECRET_HELM_PR_3)
 GITHUB_APP_WEBHOOK_URL_RBAC_5=$(cat /tmp/secrets/GITHUB_APP_WEBHOOK_URL_HELM_PR_3)
 GITHUB_APP_WEBHOOK_SECRET_RBAC_5=$(cat /tmp/secrets/GITHUB_APP_WEBHOOK_SECRET_HELM_PR_3)
+
+# FIPS Custom CA Certificate (from Vault)
+# Base64-encoded PEM certificate and private key for custom ingress certificates
+# Used only by the FIPS job to configure custom CA-signed certificates for cluster ingress
+FIPS_ROOT_CA_CERT=$(cat /tmp/secrets/FIPS_ROOT_CA_CERT)
+FIPS_ROOT_CA_KEY=$(cat /tmp/secrets/FIPS_ROOT_CA_KEY)
 
 set +a # Stop automatically exporting variables

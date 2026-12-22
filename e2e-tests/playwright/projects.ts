@@ -15,6 +15,7 @@ import projectsJson from "./projects.json" with { type: "json" };
 export const PW_PROJECT = projectsJson as {
   readonly SMOKE_TEST: string;
   readonly SHOWCASE: string;
+  readonly SHOWCASE_FIPS: string;
   readonly SHOWCASE_RBAC: string;
   readonly ANY_TEST: string;
   readonly SHOWCASE_K8S: string;
@@ -22,8 +23,6 @@ export const PW_PROJECT = projectsJson as {
   readonly SHOWCASE_OPERATOR: string;
   readonly SHOWCASE_OPERATOR_RBAC: string;
   readonly SHOWCASE_RUNTIME: string;
-  readonly SHOWCASE_AUTH_PROVIDERS: string;
-  readonly SHOWCASE_SANITY_PLUGINS: string;
   readonly SHOWCASE_UPGRADE: string;
   readonly SHOWCASE_LOCALIZATION_DE: string;
   readonly SHOWCASE_LOCALIZATION_ES: string;
@@ -31,3 +30,11 @@ export const PW_PROJECT = projectsJson as {
   readonly SHOWCASE_LOCALIZATION_IT: string;
   readonly SHOWCASE_LOCALIZATION_JA: string;
 };
+
+/** CI selects projects explicitly; support both accepted CLI forms. */
+export function isProjectSelected(name: string, args = process.argv): boolean {
+  return args.some(
+    (arg, index) =>
+      arg === `--project=${name}` || (arg === "--project" && args[index + 1] === name),
+  );
+}

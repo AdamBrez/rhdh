@@ -1,6 +1,7 @@
 import {
   actionsRegistryServiceFactory,
   actionsServiceFactory,
+  connectionsServiceFactory,
   metricsServiceFactory,
 } from '@backstage/backend-defaults/alpha';
 import { auditorServiceFactory } from '@backstage/backend-defaults/auditor';
@@ -19,8 +20,8 @@ import { rootHealthServiceFactory } from '@backstage/backend-defaults/rootHealth
 import { rootHttpRouterServiceFactory } from '@backstage/backend-defaults/rootHttpRouter';
 import { rootLifecycleServiceFactory } from '@backstage/backend-defaults/rootLifecycle';
 import {
+  DefaultRootLoggerService,
   rootLoggerServiceFactory,
-  WinstonLogger,
 } from '@backstage/backend-defaults/rootLogger';
 import { rootSystemMetadataServiceFactory } from '@backstage/backend-defaults/rootSystemMetadata';
 import { schedulerServiceFactory } from '@backstage/backend-defaults/scheduler';
@@ -28,6 +29,10 @@ import { urlReaderServiceFactory } from '@backstage/backend-defaults/urlReader';
 import { userInfoServiceFactory } from '@backstage/backend-defaults/userInfo';
 import type { ServiceFactory } from '@backstage/backend-plugin-api';
 import { eventsServiceFactory } from '@backstage/plugin-events-node';
+
+import { appHtmlFetchPriorityMiddleware } from './middleware/appHtmlFetchPriority';
+import { dynamicRemotesStaticCacheMiddleware } from './middleware/dynamicRemotesStaticCache';
+import { hashedRemoteEntriesMiddleware } from './middleware/hashedRemoteEntries';
 
 /**
  * Service factories that are added to the backend statically by default.  This
@@ -52,7 +57,21 @@ export const DEFAULT_SERVICE_FACTORIES: ServiceFactory[] = [
   permissionsServiceFactory,
   permissionsRegistryServiceFactory,
   rootHealthServiceFactory,
-  rootHttpRouterServiceFactory,
+  // Custom configure so hashed remotes `/static/` get long-lived Cache-Control,
+  // the served app HTML gets fetchpriority hints on its defer scripts, and
+  // content-hashed remote entries are served immutable from the in-memory
+  // registry.
+  // Re-include dynamicRemotesStaticCacheMiddleware,
+  // appHtmlFetchPriorityMiddleware, and hashedRemoteEntriesMiddleware if
+  // replacing core.rootHttpRouter.
+  rootHttpRouterServiceFactory({
+    configure({ app, applyDefaults }) {
+      app.use(dynamicRemotesStaticCacheMiddleware);
+      app.use(appHtmlFetchPriorityMiddleware);
+      app.use(hashedRemoteEntriesMiddleware());
+      applyDefaults();
+    },
+  }),
   rootLifecycleServiceFactory,
   rootLoggerServiceFactory,
   rootSystemMetadataServiceFactory,
@@ -63,19 +82,36 @@ export const DEFAULT_SERVICE_FACTORIES: ServiceFactory[] = [
   // alpha services
   actionsRegistryServiceFactory,
   actionsServiceFactory,
+  connectionsServiceFactory,
   metricsServiceFactory,
 ] as const;
+
+/**
+ * Whether the given core service factory is being replaced by a dynamic
+ * plugin, via its `ENABLE_<SERVICE_ID>_OVERRIDE` environment variable.
+ *
+ * This is the single source of truth for the env-name derivation; other
+ * modules (e.g. the dynamic-features resolver) must use it to stay
+ * consistent with the filtering below.
+ */
+export function isCoreServiceOverrideEnabled(serviceId: string): boolean {
+  const envName = `ENABLE_${serviceId
+    .toLocaleUpperCase()
+    .replace('.', '_')}_OVERRIDE`;
+  return (process.env[envName] ?? '').toLocaleLowerCase() === 'true';
+}
 
 export const getDefaultServiceFactories = ({
   logger,
 }: {
-  logger: WinstonLogger;
+  logger: DefaultRootLoggerService;
 }) => {
   return DEFAULT_SERVICE_FACTORIES.filter(serviceFactory => {
-    const envName = `ENABLE_${serviceFactory.service.id.toLocaleUpperCase().replace('.', '_')}_OVERRIDE`;
-    if ((process.env[envName] || '').toLocaleLowerCase() !== 'true') {
+    if (!isCoreServiceOverrideEnabled(serviceFactory.service.id)) {
       logger.debug(
-        `Adding service factory "${serviceFactory.service.id}", to override set "${envName}" to "true"`,
+        `Adding service factory "${serviceFactory.service.id}", to override set "ENABLE_${serviceFactory.service.id
+          .toLocaleUpperCase()
+          .replace('.', '_')}_OVERRIDE" to "true"`,
       );
       return true;
     }

@@ -10,11 +10,49 @@ Structured logging with ANSI colors.
 
 Functions: `log::info`, `log::warn`, `log::error`, `log::success`, `log::debug`, `log::hr`
 
+### `deployment-type.sh`
+
+Deployment type selection for the K8s (AKS, EKS, GKE) job handlers. `DEPLOYMENT_TYPE` is `all` (CI
+default), `showcase` or `showcase-rbac`; a single type is kept after the run for local debugging.
+
+Functions: `deployment::type`, `deployment::validate`, `deployment::includes`, `deployment::keep`,
+`deployment::ensure_namespace_absent`, `deployment::notice_kept`,
+`deployment::notice_kept_dns_record`, `deployment::resolve_eks_domain`,
+`deployment::remember_domain`, `deployment::release_reserved_domain`,
+`deployment::remember_domain_lb`
+
+### `eks-domain.sh`
+
+EKS Route53 slots (`eks-ci-N`) shared by the pipeline scripts and
+`e2e-tests/local-run.sh --cleanup`. Only `aws` and `jq` are required; the caller passes the parent
+zone.
+
+Functions: `eks_domain::hostname_is_slot`, `eks_domain::zone_id`, `eks_domain::record_snapshot`,
+`eks_domain::delete_snapshot`, `eks_domain::record_targets`, `eks_domain::delete_record`
+
 ### `common.sh`
 
 Common utilities.
 
-Functions: `common::oc_login`, `common::sed_inplace`, `common::get_previous_release_version`
+Functions: `common::oc_login`, `common::sed_inplace`, `common::get_release_stream`
+
+The previous Y-stream of a release comes from `previous-y-stream` in
+[`scripts/lifecycle.ts`](../../../scripts/lifecycle.ts).
+
+`common::oc_login` and `common::kubectl_login` end with the architecture guard from `arch.sh`.
+
+### `arch.sh`
+
+Architecture-variant support. `arch::expected` reads the architecture a job asks for from
+`EXPECTED_ARCH` (derived in `env_variables.sh` from the `-arm64-` cluster variant in `JOB_NAME`), or
+from `JOB_NAME` when only this module is sourced; every other job is a no-op.
+
+Functions: `arch::expected`, `arch::assert_cluster`, `arch::log_pod_node_arch`
+
+`arch::assert_cluster` runs after cluster login and fails when a node that can run workloads
+(schedulable, no `NoSchedule`/`NoExecute` taint) reports another `kubernetes.io/arch`, logging the
+node architectures it found. `arch::log_pod_node_arch` logs the node running the RHDH pod once the
+deployment is up.
 
 ### `k8s-wait.sh`
 
@@ -27,9 +65,7 @@ Functions: `k8s_wait::deployment`, `k8s_wait::job`, `k8s_wait::service`, `k8s_wa
 
 Operator and OLM installations.
 
-Functions: `operator::install_subscription`, `operator::check_status`,
-`operator::install_postgres_ocp`, `operator::install_postgres_k8s`, `operator::install_pipelines`,
-`operator::install_olm`, `operator::uninstall_olm`
+Functions: `operator::install_tekton`, `operator::install_olm`, `operator::uninstall_olm`
 
 ### `helm.sh`
 
@@ -58,7 +94,24 @@ Functions: `config::create_app_config_map`, `config::select_config_map_file`,
 Testing utilities for CI pipelines including Playwright test execution and health checks.
 
 Functions: `testing::run_tests`, `testing::check_backstage_running`, `testing::check_and_test`,
-`testing::check_helm_upgrade`, `testing::check_upgrade_and_test`
+`testing::check_helm_upgrade`
+
+### `keycloak.sh`
+
+In-cluster Keycloak for the OIDC sign-in and `keycloakOrg` catalog tests (realm in
+`resources/keycloak/`).
+
+Functions: `keycloak::deploy`, `keycloak::delete`
+
+### `postgres.sh`
+
+PostgreSQL helpers for Helm-managed upgrade tests: readiness and version checks, application
+quiescence, logical dump/restore, data-volume replacement, and migration verification.
+
+Functions: `postgres::pod_name`, `postgres::wait_ready`, `postgres::server_major`,
+`postgres::major_from_image_repository`, `postgres::seed_migration_proof`,
+`postgres::verify_migration_proof`, `postgres::quiesce_application`, `postgres::dump_all`,
+`postgres::remove_data_volume`, `postgres::restore_all`, `postgres::refresh_collation_versions`
 
 ## Creating New Modules
 

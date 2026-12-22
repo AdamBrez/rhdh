@@ -29,7 +29,7 @@ on:
         description: |
           Specify a glob pattern to select packages for upgrade. Do not combine with release.
           For example, `@{backstage,backstage-community}/*`.
-          To update all Backstage-related packages, use `@{backstage,backstage-community,janus-idp,roadiehq,immobiliarelabs,pagerduty,parfuemerie-douglas}/*`.
+          To update all Backstage-related packages, use `@{backstage,backstage-community,roadiehq,immobiliarelabs,pagerduty,parfuemerie-douglas}/*`.
         required: false
   schedule:
     - cron: "15 3 * * WED" # Every Wednesday at 3:15 AM
@@ -38,9 +38,6 @@ jobs:
   create-issue:
     name: Create upgrade issue
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      issues: write
 
     steps:
       - name: Generate token
@@ -49,6 +46,7 @@ jobs:
         with:
           app-id: ${{ secrets.RHDH_GITHUB_APP_ID }}
           private-key: ${{ secrets.RHDH_GITHUB_APP_PRIVATE_KEY }}
+          permission-contents: read
           permission-issues: write
 
       - name: Create Backstage upgrade issue
@@ -64,22 +62,55 @@ jobs:
             exit 1
           fi
 
-          release=${INPUT_RELEASE:-latest stable release}
+          release=$INPUT_RELEASE
+          if [[ -z "$release" && -z "$INPUT_PATTERN" ]]; then
+            release_data=$(curl -fsSL --retry 3 --max-time 60 --proto =https \
+              https://api.github.com/repos/backstage/backstage/releases/latest)
+            if ! release=$(jq -er '
+              select(.draft == false and .prerelease == false)
+              | .tag_name
+              | select(type == "string")
+              | capture("^v(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$").version
+            ' <<< "$release_data"); then
+              echo "Latest Backstage release metadata must contain a stable vX.Y.Z tag" >&2
+              exit 1
+            fi
+
+            # Read main directly: this workflow does not need a checkout or dependencies.
+            current_release=$(gh api "repos/$GITHUB_REPOSITORY/contents/backstage.json?ref=main" \
+              --jq '.content | @base64d | fromjson | .version')
+            if [[ ! "$current_release" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "Invalid Backstage version in main's backstage.json: $current_release" >&2
+              exit 1
+            fi
+            if jq -en --arg current "$current_release" --arg latest "$release" '
+              def version: split(".") | map(tonumber);
+              ($current | version) >= ($latest | version)
+            ' > /dev/null; then
+              echo "Backstage $current_release is already at or newer than $release; skipping"
+              exit 0
+            fi
+          fi
+
+          release_notes=""
+          issue_state=open
+          if [[ -n "$release" ]]; then
+            title="Upgrade Backstage to $release"
+            release_notes="Release notes: https://github.com/backstage/backstage/releases/tag/v${release#v}"
+            # Completed or declined release requests must not be recreated every week.
+            issue_state=all
+          else
+            title="Upgrade Backstage dependencies matching $INPUT_PATTERN"
+          fi
+
+          release_display=${release:-latest stable release}
           pattern=${INPUT_PATTERN:-all Backstage packages}
           request_key=$(
-            printf 'release=%s\npattern=%s\n' "$INPUT_RELEASE" "$INPUT_PATTERN" |
+            printf 'release=%s\npattern=%s\n' "$release" "$INPUT_PATTERN" |
               sha256sum |
               cut -d ' ' -f 1
           )
           request_marker="<!-- backstage-upgrade-request:$request_key -->"
-
-          if [[ -n "$INPUT_RELEASE" ]]; then
-            title="Upgrade Backstage to $INPUT_RELEASE"
-          elif [[ -n "$INPUT_PATTERN" ]]; then
-            title="Upgrade Backstage dependencies matching $INPUT_PATTERN"
-          else
-            title="Upgrade Backstage to the latest stable release"
-          fi
 
           ensure_label() {
             local name=$1
@@ -100,26 +131,38 @@ jobs:
             backstage-upgrade-automation \
             "Backstage upgrade request created by automation" \
             "BFDADC"
-          ensure_label \
-            ready-for-triage \
-            "Triggers triage agent dispatch" \
-            "0E8A16"
 
           existing_issue=$(
             gh issue list \
               --repo "$GITHUB_REPOSITORY" \
-              --state open \
+              --state "$issue_state" \
               --label backstage-upgrade-automation \
               --limit 1000 \
-              --json body,number |
-              jq -r --arg marker "$request_marker" \
-                'first(.[] | select(.body | contains($marker)) | .number) // empty'
+              --json body,number,state,stateReason,labels |
+              jq -r --arg marker "$request_marker" '
+                first(.[] | select(.body | contains($marker)) |
+                  [.number, .state,
+                   (if .stateReason == "NOT_PLANNED" and
+                       any(.labels[]; .name == "Stale") then "stale" else "other" end)] |
+                  @tsv) // empty
+              '
           )
           if [[ -n "$existing_issue" ]]; then
-            gh issue edit "$existing_issue" \
+            read -r issue_number existing_state close_reason <<< "$existing_issue"
+            if [[ "$existing_state" == "CLOSED" ]]; then
+              # Only revive requests closed by stale automation, not completed or declined upgrades.
+              if [[ "$close_reason" != "stale" ]]; then
+                echo "Release request already closed: https://github.com/$GITHUB_REPOSITORY/issues/$issue_number"
+                exit 0
+              fi
+              gh issue reopen "$issue_number" --repo "$GITHUB_REPOSITORY"
+              gh issue edit "$issue_number" --repo "$GITHUB_REPOSITORY" --remove-label Stale
+              echo "Reopened stale request: https://github.com/$GITHUB_REPOSITORY/issues/$issue_number"
+            fi
+            gh issue edit "$issue_number" \
               --repo "$GITHUB_REPOSITORY" \
-              --add-label backstage-upgrade,backstage-upgrade-automation,ready-for-triage
-            echo "Reconciled existing request: https://github.com/$GITHUB_REPOSITORY/issues/$existing_issue"
+              --add-label backstage-upgrade,backstage-upgrade-automation
+            echo "Reconciled existing request: https://github.com/$GITHUB_REPOSITORY/issues/$issue_number"
             exit 0
           fi
 
@@ -130,11 +173,18 @@ jobs:
           <!-- issue-template: backstage-upgrade.yml -->
           ## Backstage release
 
-          $release
+          $release_display
+
+          $release_notes
 
           ## Dependency pattern
 
           $pattern
+
+          ## Start the upgrade
+
+          Creating this issue does not start an upgrade automatically.
+          A maintainer can start it via Fullsend by posting a new comment on this issue containing \`/fs-code\`.
 
           ## Implementation
 
@@ -153,7 +203,6 @@ jobs:
             --title "$title" \
             --body-file "$body" \
             --label backstage-upgrade \
-            --label backstage-upgrade-automation \
-            --label ready-for-triage)
+            --label backstage-upgrade-automation)
 
           echo "Created $issue_url"

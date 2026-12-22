@@ -10,13 +10,13 @@ void shellcheck;
 /** POM and helper methods that perform assertions on behalf of E2E specs. */
 const playwrightAssertFunctions = [
   "expect",
+  "expectVisualMatch",
   "toPass",
   "verifyHeading",
   "verifyWelcomeHeading",
   "verifyGuestProfile",
   "verifySignInPageTitle",
   "verifyProfileHeading",
-  "verifySignInError",
   "verifyQuickAccess",
   "verifyLink",
   "verifyRowsInTable",
@@ -35,12 +35,17 @@ const playwrightAssertFunctions = [
   "verifyTemplateHeading",
   "verifySharedCardCount",
   "verifyComponentNameVisible",
-  "verifyLinkHidden",
+  "clearSearchIfVisible",
+  "sortCreatedAtDescending",
+  "verifyFirstRowCreatedAtNotEmpty",
+  "openLicensedUsersCatalog",
   "verifyTestPageContent",
   "verifyContextOneCard",
   "verifyContextTwoCard",
   "verifyTemplatesHeading",
-  "verifyDocumentationHeading",
+  "verifyDocsHeading",
+  "verifyDocsEntityContent",
+  "verifyLearningPathsHeading",
   "verifyDocHeading",
   "verifyCreateReactAppReviewTableWithGroupOwner",
   "verifyDependencyGraphLabels",
@@ -50,27 +55,23 @@ const playwrightAssertFunctions = [
   "checkRbacResponse",
   "verifyTextInSelector",
   "verifyPartialTextInSelector",
-  "verifyTextVisible",
   "verifyLanguageToggleList",
   "verifyLanguageSelectShowsOptions",
   "verifyLanguageOptionsList",
   "verifySelectedLanguage",
+  "verifyPageLoaded",
+  "verifyFrenchPageLoaded",
   "verifySignOutMenuLabel",
   "verifySidebarMenuItemHidden",
   "verifyLocalizedUserSettingsLabelsWithOwnership",
   "verifyBuildInfoCardVisible",
   "verifyBuildInfoText",
-  "verifyGuestSignInMethodNotListed",
-  "verifyInactivityLogoutMessageHidden",
-  "verifyRhdhMetadata",
-  "verifyMenuItemInSection",
   "verifyLearningPathLinksOpenInNewTab",
   "verifyMainHeadingVisible",
   "waitForEntityPath",
   "waitForOpenInCatalogLink",
   "waitForTitle",
   "verifyEntityYaml",
-  "verifyFirstRowCreatedAtNotEmpty",
 ];
 
 export default defineConfig({
@@ -119,13 +120,6 @@ export default defineConfig({
     ],
   },
   overrides: [
-    {
-      files: ["playwright/e2e/auth-providers/**/*.spec.ts"],
-      rules: {
-        "typescript/strict-void-return": "off",
-        "typescript/no-misused-promises": "off",
-      },
-    },
     {
       files: ["**/*.spec.ts", "**/*.test.ts"],
       rules: {
@@ -202,6 +196,13 @@ export default defineConfig({
         "vitest/no-conditional-in-test": "off",
         "vitest/no-conditional-tests": "off",
         "eslint/no-empty-pattern": "off",
+      },
+    },
+    {
+      // Configuration files can exceed the default line limit
+      files: ["playwright.config.ts"],
+      rules: {
+        "eslint/max-lines": "off",
       },
     },
   ],

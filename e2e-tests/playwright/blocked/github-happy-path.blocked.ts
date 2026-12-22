@@ -162,7 +162,7 @@ test.describe("GitHub Happy path", { tag: "@blocked" }, () => {
   test("Verify that the following components were ingested into the Catalog", async () => {
     await catalogBrowsePage.openCatalogSidebar();
     await catalogBrowsePage.selectKind("Group");
-    await catalogBrowsePage.verifyComponentsInCatalog("Group", ["Janus-IDP Authors"]);
+    await catalogBrowsePage.verifyComponentsInCatalog("Group", ["RHDH Authors"]);
 
     await catalogBrowsePage.verifyComponentsInCatalog("API", ["Petstore"]);
     await catalogBrowsePage.verifyComponentsInCatalog("Component", ["Red Hat Developer Hub"]);
@@ -255,8 +255,9 @@ test.describe("GitHub Happy path", { tag: "@blocked" }, () => {
     await rhdhInstance.verifyPRRowsPerPage(20, allPRs);
   });
 
-  test("Click on the Dependencies tab and verify that all the relations have been listed and displayed", async () => {
-    await catalogBrowsePage.openDependenciesTab();
+  // NFS has no dedicated Dependencies tab; the same relations render as overview cards.
+  test("Verify that all the relations are listed on the Overview tab", async () => {
+    await catalogBrowsePage.openOverviewTab();
     for (const resource of RESOURCES) {
       await catalogBrowsePage.verifyDependencyResource(resource);
     }

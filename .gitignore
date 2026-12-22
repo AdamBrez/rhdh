@@ -40,7 +40,6 @@ node_modules/
 dist
 !**/__fixtures__/**/dist
 dist-types
-dist-scalprum
 dist-dynamic
 
 # Temporary change files created by Vim
@@ -68,6 +67,8 @@ dynamic-plugins-root/*
 !dynamic-plugins-root/.gitkeep
 # install-dynamic-plugins config copied to the repo root by e2e-tests/local-harness/populate.sh
 /dynamic-plugins.yaml
+# catalog-index DPDY extracted by e2e-tests/local-harness/populate.sh when CATALOG_INDEX_IMAGE is set
+e2e-tests/local-harness/.generated/
 
 #dev caches
 .webpack-cache
@@ -76,15 +77,6 @@ dynamic-plugins-root/*
 
 # Private Keys
 *.pem
-
-# Local AI Assistant rules
-.cursor/rules/*.local.mdc
-.rulesync/**/*.local.md
-.claude/**/*.local.md
-.claude/settings.json
-.claude/settings.local.json
-.opencode/**/*.local.md
-.opencode/package-lock.json
 
 # CI/Pipeline local overrides
 .ci/pipelines/shared_dir/*
@@ -106,6 +98,3 @@ e2e-tests/test-results/
 # Hermeto Cache
 hermeto-cache/
 build/containerfiles/Containerfile.hermeto
-
-# Claude Code session lock
-.claude/scheduled_tasks.lock

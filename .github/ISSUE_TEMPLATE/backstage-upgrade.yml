@@ -3,12 +3,12 @@ description: Request a Backstage release or dependency-pattern upgrade
 title: "Upgrade Backstage to "
 labels:
   - backstage-upgrade
-  - ready-for-triage
+  - backstage-upgrade-automation
 body:
   - type: markdown
     attributes:
       value: |
-        Fullsend will use `/rhdh-backstage-upgrade` to implement this request and open a pull request.
+        Comment `/fs-code` on this issue to start Fullsend. It uses `/rhdh-backstage-upgrade` to implement the request and open a pull request.
         Specify either a release or a dependency pattern, not both. Leave both blank for the latest stable Backstage release.
 
   - type: input

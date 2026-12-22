@@ -1,12 +1,6 @@
 import { expect, Page } from "@playwright/test";
 
 import { getTranslations, getCurrentLanguage } from "../../e2e/localization/locale";
-import { hasJsonHealthcheck } from "../../support/auth/app-shell";
-import {
-  expandLegacySection,
-  openLegacyLink,
-  waitForLegacySidebarVisible,
-} from "../../support/navigation/legacy-sidebar-adapter";
 import {
   expandRhdhSection,
   openRhdhLink,
@@ -19,94 +13,10 @@ import { verifyHeading } from "./verification";
 
 const t = getTranslations();
 
-let cachedUsesRhdhSidebar: boolean | undefined;
-let cachedSidebarBaseUrl: string | undefined;
-
-async function hasLegacySidebarMarkup(page: Page): Promise<boolean> {
-  // Intentional divergence: packaged-app exposes login-button; cluster RHDH uses global-header nav.
-  const packagedSidebar = page.getByTestId("login-button");
-  if ((await packagedSidebar.count()) > 0) {
-    return packagedSidebar.isVisible().catch(() => false);
-  }
-
-  const legacyNavButton = page.getByRole("navigation").getByRole("button").first();
-  return legacyNavButton.isVisible().catch(() => false);
-}
-
-async function detectRhdhSidebar(page: Page): Promise<boolean> {
-  // Intentional divergence: cluster-free harness forces legacy adapter (playwright.legacy-local.config.ts).
-  if (process.env.E2E_FORCE_LEGACY_SIDEBAR === "true") {
-    return false;
-  }
-  // Cluster-free legacy harness proxies JSON /healthcheck but keeps legacy nav markup.
-  if (await hasLegacySidebarMarkup(page)) {
-    return false;
-  }
-  return hasJsonHealthcheck(page);
-}
-
-async function usesRhdhSidebar(page: Page): Promise<boolean> {
-  const baseUrl = process.env.BASE_URL ?? page.url();
-  if (cachedSidebarBaseUrl === baseUrl && cachedUsesRhdhSidebar === true) {
-    return true;
-  }
-  const detected = await detectRhdhSidebar(page);
-  if (detected) {
-    cachedUsesRhdhSidebar = true;
-    cachedSidebarBaseUrl = baseUrl;
-  }
-  return detected;
-}
-
-async function runSidebarAction(
-  page: Page,
-  legacy: (page: Page) => Promise<void>,
-  rhdh: (page: Page) => Promise<void>,
-): Promise<void> {
-  // Intentional divergence: dual sidebar adapters — legacy packaged-app vs RHDH global-header.
-  if (await usesRhdhSidebar(page)) {
-    await rhdh(page);
-    return;
-  }
-  await legacy(page);
-}
-
-async function openLegacySidebarLink(page: Page, navBarText: string): Promise<void> {
-  await openLegacyLink(page, navBarText);
-}
-
-async function openRhdhSidebarLink(page: Page, navBarText: string): Promise<void> {
-  await openRhdhLink(page, navBarText);
-}
-
-async function expandLegacySidebarSection(
-  page: Page,
-  navBarButtonLabel: string,
-  childItemText?: string,
-): Promise<void> {
-  await expandLegacySection(page, navBarButtonLabel, childItemText);
-}
-
-async function expandRhdhSidebarSection(
-  page: Page,
-  navBarButtonLabel: string,
-  childItemText?: string,
-): Promise<void> {
-  await expandRhdhSection(page, navBarButtonLabel, childItemText);
-}
-
 async function openProfileDropdown(page: Page) {
   const header = getGlobalHeader(page);
   await expect(header).toBeVisible();
   await header.getByTestId("KeyboardArrowDownOutlinedIcon").click();
-}
-
-export async function goToPageUrl(page: Page, url: string, heading?: string) {
-  await page.goto(url);
-  await expect(page).toHaveURL(url);
-  if (heading !== undefined && heading !== "") {
-    await verifyHeading(page, heading);
-  }
 }
 
 export async function goToSettingsPage(page: Page) {
@@ -122,22 +32,22 @@ export async function goToSettingsPage(page: Page) {
 
 export async function goToSelfServicePage(page: Page) {
   const lang = getCurrentLanguage();
+  // Sidebar label matches rhdh.menuItem.selfService, but the NFS /create h1 can differ
+  // (CI: FR Libre-service, IT Self-Service vs menu En libre service / Self service).
   await clickLink(page, {
     ariaLabel: t["rhdh"][lang]["menuItem.selfService"],
   });
-  await verifyHeading(page, t["scaffolder"][lang]["templateListPage.title"]);
+  // NFS Self-service lands on /create/templates?... (not bare /create).
+  await expect(page).toHaveURL(/\/create(?:\/|\?|$)/u);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 }
 
 export async function waitForSideBarVisible(page: Page) {
-  await runSidebarAction(page, waitForLegacySidebarVisible, waitForRhdhSidebarVisible);
+  await waitForRhdhSidebarVisible(page);
 }
 
 export async function openSidebar(page: Page, navBarText: string) {
-  await runSidebarAction(
-    page,
-    (currentPage) => openLegacySidebarLink(currentPage, navBarText),
-    (currentPage) => openRhdhSidebarLink(currentPage, navBarText),
-  );
+  await openRhdhLink(page, navBarText);
 }
 
 export async function openTemplateInCatalog(
@@ -154,7 +64,7 @@ export async function openTemplateInCatalog(
 
 export async function openCatalogSidebar(page: Page, kind: string) {
   const lang = getCurrentLanguage();
-  await openSidebar(page, t["rhdh"][lang]["menuItem.catalog"]);
+  await openSidebar(page, t["plugin.app-react"][lang]["pages.Catalog"]);
   await selectMuiBox(page, t["catalog-react"][lang]["entityKindPicker.title"], kind);
   await expect(async () => {
     await clickByDataTestId(page, "user-picker-all");
@@ -170,11 +80,7 @@ export async function openSidebarButton(
   navBarButtonLabel: string,
   childItemText?: string,
 ) {
-  await runSidebarAction(
-    page,
-    (currentPage) => expandLegacySidebarSection(currentPage, navBarButtonLabel, childItemText),
-    (currentPage) => expandRhdhSidebarSection(currentPage, navBarButtonLabel, childItemText),
-  );
+  await expandRhdhSection(page, navBarButtonLabel, childItemText);
 }
 
 export async function selectMuiBox(page: Page, label: string, value: string, notVisible?: boolean) {

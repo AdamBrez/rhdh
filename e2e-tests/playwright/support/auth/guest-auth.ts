@@ -1,21 +1,49 @@
 import { type Page } from "@playwright/test";
 
-import { getCurrentLanguage, getTranslations, type Locale } from "../../e2e/localization/locale";
-import * as interaction from "../../utils/ui-helper/interaction";
+import { getCurrentLanguage, type Locale } from "../../e2e/localization/locale";
 import * as navigation from "../../utils/ui-helper/navigation";
-import * as verification from "../../utils/ui-helper/verification";
-import { waitForAppReady } from "./app-shell";
+import { resetPageErrors, waitForAppReady } from "./app-shell";
+import { guestEnterButton, waitForRhdhSignInPage } from "./sign-in-page";
 
-const t = getTranslations();
+/**
+ * The NFS app picks its language from localStorage `language` or the configured
+ * `defaultLanguage`, not from the browser locale. Seed it before the app boots,
+ * but keep a value that is already stored (e.g. a language chosen in Settings).
+ * English leaves storage unset so the app uses defaultLanguage (en).
+ *
+ * Pass `seedLanguage: false` to exercise defaultLanguage with an empty store
+ * (see playwright.local-default-language.config.ts).
+ */
+async function seedAppLanguage(page: Page, lang: Locale): Promise<void> {
+  if (lang === "en") {
+    return;
+  }
+  await page.addInitScript((language) => {
+    if (window.localStorage.getItem("language") === null) {
+      window.localStorage.setItem("language", language);
+    }
+  }, lang);
+}
 
 export async function signInAsGuest(
   page: Page,
-  options?: { timeout?: number; locale?: Locale },
+  options?: {
+    timeout?: number;
+    locale?: Locale;
+    baseURL?: string;
+    /** When false, do not write localStorage.language (test defaultLanguage). Default true. */
+    seedLanguage?: boolean;
+  },
 ): Promise<void> {
   const lang = options?.locale ?? getCurrentLanguage();
   const timeout = options?.timeout ?? 120_000;
+  const seedLanguage = options?.seedLanguage ?? true;
 
-  await page.goto("/");
+  if (seedLanguage) {
+    await seedAppLanguage(page, lang);
+  }
+  resetPageErrors(page);
+  await page.goto(options?.baseURL ?? "/");
   await waitForAppReady(page, timeout);
 
   page.once("dialog", async (dialog) => {
@@ -23,7 +51,8 @@ export async function signInAsGuest(
     await dialog.accept();
   });
 
-  await verification.verifyHeading(page, t["rhdh"][lang]["signIn.page.title"], timeout);
-  await interaction.clickButton(page, t["core-components"][lang]["signIn.guestProvider.enter"]);
+  // Title is English-only (plugin.app-auth); Guest Enter may be localized.
+  await waitForRhdhSignInPage(page, { timeout, locale: lang });
+  await guestEnterButton(page, lang).click();
   await navigation.waitForSideBarVisible(page);
 }

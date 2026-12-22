@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # Common utility functions for pipeline scripts
-# Dependencies: oc, kubectl, lib/log.sh
+# Dependencies: oc, kubectl, jq, lib/log.sh
 
 if [[ -n "${COMMON_LIB_SOURCED:-}" ]]; then
   return 0
@@ -11,6 +11,8 @@ readonly COMMON_LIB_SOURCED=1
 # Source logging library
 # shellcheck source=.ci/pipelines/lib/log.sh
 source "${DIR}/lib/log.sh"
+# shellcheck source=.ci/pipelines/lib/arch.sh
+source "${DIR}/lib/arch.sh"
 
 # Authenticate to OpenShift cluster using token
 # Uses K8S_CLUSTER_TOKEN and K8S_CLUSTER_URL env vars
@@ -32,6 +34,8 @@ common::oc_login() {
     log::error "Authentication verification failed for OpenShift cluster"
     return 1
   fi
+
+  arch::assert_cluster || return 1
 
   return 0
 }
@@ -59,6 +63,8 @@ common::kubectl_login() {
     return 1
   fi
 
+  arch::assert_cluster || return 1
+
   return 0
 }
 
@@ -72,34 +78,63 @@ common::sed_inplace() {
   return $?
 }
 
-# Calculate previous release version from current version
-# Usage: prev=$(common::get_previous_release_version "1.6") # Returns: "1.5"
-common::get_previous_release_version() {
-  local version=$1
+# Get the release stream this run belongs to: a major.minor pair like "1.10",
+# not a bare major. 'main' takes it from package.json; 'release-x.y' from the
+# branch name.
+# Args:
+#   $1 - (optional) version_override: Specific stream to use (e.g., "1.8" for upgrade base)
+# Returns:
+#   Prints the stream (e.g., "1.10")
+common::get_release_stream() {
+  local version_override=${1:-}
 
-  if [[ -z "$version" ]]; then
-    log::error "Version parameter is required"
+  if [[ -n "$version_override" ]]; then
+    echo "$version_override"
+    return 0
+  fi
+
+  if [[ -z "${RELEASE_BRANCH_NAME:-}" ]]; then
+    log::error "RELEASE_BRANCH_NAME is not set"
     return 1
   fi
 
-  if [[ ! "$version" =~ ^[0-9]+\.[0-9]+$ ]]; then
-    log::error "Version must be in format X.Y (e.g., 1.6)"
+  if [[ "$RELEASE_BRANCH_NAME" == "main" ]]; then
+    # main carries no version in its name. The published tags cannot answer
+    # this either - they hold every stream anyone pushed, so "highest on quay"
+    # follows whichever stream is ahead, not this checkout's.
+    local package_json="${DIR}/../../package.json"
+    if [[ ! -f "$package_json" ]]; then
+      log::error "Cannot determine the release stream: ${package_json} not found"
+      return 1
+    fi
+
+    local release_stream
+    release_stream=$(jq -r '.version // empty' "$package_json" | grep -oE '^[0-9]+\.[0-9]+')
+    if [[ -z "$release_stream" ]]; then
+      log::error "Cannot determine the release stream: no usable .version in ${package_json}"
+      return 1
+    fi
+    echo "$release_stream"
+  elif echo "$RELEASE_BRANCH_NAME" | grep -qE '^release-[0-9]+\.[0-9]+$'; then
+    echo "$RELEASE_BRANCH_NAME" | grep -oE '[0-9]+\.[0-9]+'
+  else
+    log::error "Invalid RELEASE_BRANCH_NAME: $RELEASE_BRANCH_NAME (expected 'main' or 'release-x.y')"
     return 1
   fi
+}
 
-  local major_version
-  major_version=$(echo "$version" | cut -d'.' -f1)
-  local minor_version
-  minor_version=$(echo "$version" | cut -d'.' -f2)
-
-  local previous_minor=$((minor_version - 1))
-
-  if [[ $previous_minor -lt 0 ]]; then
-    log::error "Cannot calculate previous version for $version"
-    return 1
+# Default downstream hub image repository for a release branch.
+# Args:
+#   $1 - branch: (optional) Branch to resolve; defaults to RELEASE_BRANCH_NAME
+# Maintenance branches (release-1.x) use RHEL 9 images; main / 2.y streams use RHEL 10.
+# Remove this if/else and only use RHEL10 once we have EOL'd RHDH 1.10 (after 2.2 is live, or after all the SUPPORTEX tickets expire)
+common::default_hub_image_repo() {
+  local branch="${1:-${RELEASE_BRANCH_NAME:-main}}"
+  if [[ "$branch" == release-1.* ]]; then
+    echo "rhdh/rhdh-hub-rhel9"
+  else
+    echo "rhdh/rhdh-hub-rhel10"
   fi
-
-  echo "${major_version}.${previous_minor}"
 }
 
 # Generic polling helper - waits for a condition to become true
@@ -215,6 +250,10 @@ common::save_artifact() {
     log::warn "ARTIFACT_DIR not set, skipping artifact save"
     return 0
   fi
+  if [[ ! -e "$file" ]]; then
+    log::warn "Artifact path does not exist, skipping: ${file}"
+    return 0
+  fi
 
   local target_dir="${ARTIFACT_DIR}/${artifacts_subdir}"
   if [[ -n "$subdir" ]]; then
@@ -242,7 +281,25 @@ common::normalize_chart_image_ref() {
   fi
 }
 
+# In-place yq edit that works with both yq flavors: mikefarah yq (the
+# disconnected pipeline image default: bare --in-place) and the python
+# jq-wrapper yq (developer environments on Mac/Linux: --in-place requires
+# an output format, and it has no eval subcommand) — should allow this to
+# run on both Macs and Linux dev / VM machines.
+# $1 = expression, $2 = file, $3 = optional python-yq-only extra flags.
+common::yq_inplace() {
+  local expr="$1" file="$2" py_flags="${3:-}"
+  local -a py_args=()
+  [[ -n "${py_flags}" ]] && py_args+=("${py_flags}")
+  if yq --help 2>&1 | grep -q -- --yaml-roundtrip; then
+    yq --yaml-roundtrip ${py_args[@]+"${py_args[@]}"} --in-place "${expr}" "${file}"
+  else
+    yq -i "${expr}" "${file}"
+  fi
+}
+
 # Export functions for subshell usage (e.g., timeout bash -c "...")
 export -f common::base64_encode
 export -f common::require_vars
 export -f common::normalize_chart_image_ref
+export -f common::yq_inplace

@@ -2,8 +2,8 @@
   "title": "RHDH Metadata",
   "titleKey": "app.userSettings.infoCard.title",
   "card": {
-    "RHDH Version": "2.0.0",
-    "Backstage Version": "1.54.6",
-    "Last Commit": "repo @ 2026-10-23T08:24:48Z"
+    "RHDH Version": "2.2.0",
+    "Backstage Version": "1.58.0",
+    "Last Commit": "repo @ 2026-12-18T16:46:13Z"
   }
 }

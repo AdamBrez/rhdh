@@ -1,6 +1,6 @@
 app:
   baseUrl: ${RHDH_BASE_URL}
-  title: Red Hat Developer Hub
+  title: RHDH QE Instance
 backend:
   baseUrl: ${RHDH_BASE_URL}
   cors:
@@ -51,7 +51,9 @@ auth:
         clientSecret: ${GITHUB_OAUTH_APP_SECRET}
         clientId: ${GITHUB_OAUTH_APP_ID}
         callbackUrl: ${RHDH_BASE_URL}/api/auth/github/handler/frame
-signInPage: oidc
+signInPage:
+  - guest
+  - oidc
 proxy:
   skipInvalidProxies: true
   # endpoints: {}
@@ -59,7 +61,7 @@ proxy:
     # Other Proxies
     # customize developer hub instance
     "/developer-hub":
-      target: ${DH_TARGET_URL}
+      target: http://${DH_TARGET_URL}
       changeOrigin: true
       # Change to "false" in case of using self hosted cluster with a self-signed certificate
       secure: false

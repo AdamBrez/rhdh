@@ -24,15 +24,10 @@ From the root of the project directory, navigate to the `e2e-tests` directory:
 ```bash
 cd e2e-tests
 yarn install
-```
-
-## Install Playwright Browsers
-
-The Playwright browsers should be installed automatically via the `postinstall` script in `package.json`. If not, you can manually install them:
-
-```bash
 yarn playwright install chromium
 ```
+
+For local secret loading and this repository's secret naming conventions, see [Managing E2E Secrets](./managing-e2e-secrets.md).
 
 ## Adding a Test
 
@@ -55,7 +50,7 @@ To run the tests, ensure you have:
 
 - **Node.js** (minimum version 18)
 - An instance of the application to run the tests against
-- [Playwright browsers installed](#install-playwright-browsers)
+- [Playwright browsers installed](#navigate-to-the-e2e-tests-directory-and-install-dependencies)
 
 #### macOS Users
 
@@ -90,6 +85,10 @@ The currently supported environment variables are:
 | `KEYCLOAK_REALM`         | Keycloak realm                                             | Tests involving Keycloak authentication |
 | `KEYCLOAK_CLIENT_ID`     | Keycloak client ID                                         | Tests involving Keycloak authentication |
 | `KEYCLOAK_CLIENT_SECRET` | Keycloak client secret                                     | Tests involving Keycloak authentication |
+| `KEYCLOAK_USER`          | Keycloak user used by the RBAC sign-in tests               | Tests involving Keycloak authentication |
+| `KEYCLOAK_USER_PASS`     | Password of `KEYCLOAK_USER`                                | Tests involving Keycloak authentication |
+| `KEYCLOAK_USER2`         | Keycloak user used by the external PostgreSQL TLS test     | Tests involving Keycloak authentication |
+| `KEYCLOAK_USER2_PASS`    | Password of `KEYCLOAK_USER2`                               | Tests involving Keycloak authentication |
 
 ### Running the Tests
 

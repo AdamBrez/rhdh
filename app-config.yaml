@@ -1,8 +1,13 @@
-developerHub:
-  flavor: rhdh
 app:
   title: Red Hat Developer Hub
   baseUrl: http://localhost:3000
+  extensions:
+    # Backstage 1.54 search plugin duplicates RHDH homepage's search bar widget.
+    - home-page-widget:search/search-bar: false
+    - api:app/app-language:
+        config:
+          availableLanguages: [en, de, es, fr, it, ja]
+          defaultLanguage: en
   branding:
     fullLogoWidth: ${FULL_LOGO_WIDTH}
     theme:

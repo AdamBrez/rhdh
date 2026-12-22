@@ -26,6 +26,15 @@ log::debug "Sourcing env_variables.sh"
 # shellcheck source=.ci/pipelines/env_variables.sh
 source "${DIR}/env_variables.sh"
 
+# Persist the effective namespaces for local-run.sh --cleanup. The handler
+# defaults are not used because env_variables.sh already sets these values.
+# CI artefacts stay untouched; the file is only needed by local runs.
+if [[ "${OPENSHIFT_CI}" != "true" ]]; then
+  mkdir -p "${ARTIFACT_DIR:-/tmp}"
+  printf 'NAME_SPACE=%s\nNAME_SPACE_RBAC=%s\n' "${NAME_SPACE}" "${NAME_SPACE_RBAC}" \
+    > "${ARTIFACT_DIR:-/tmp}/namespaces.env"
+fi
+
 log::debug "Sourcing reporting.sh"
 # shellcheck source=.ci/pipelines/reporting.sh
 source "${DIR}/reporting.sh"
@@ -57,11 +66,7 @@ main() {
   log::info "Log file: ${LOGFILE}"
   log::info "JOB_NAME : $JOB_NAME"
 
-  if [[ -z "${CHART_VERSION:-}" ]]; then
-    CHART_VERSION=$(helm::get_chart_version)
-  else
-    log::info "Using preset CHART_VERSION (pinned or from env): ${CHART_VERSION}"
-  fi
+  CHART_VERSION=$(helm::resolve_chart_version)
   export CHART_VERSION
   log::info "Using CATALOG_INDEX_IMAGE: ${CATALOG_INDEX_IMAGE:-}"
 
@@ -108,13 +113,6 @@ main() {
       log::info "Calling handle_gke_operator"
       handle_gke_operator
       ;;
-    *ocp*operator*auth-providers*nightly*)
-      log::info "Sourcing auth-providers.sh"
-      # shellcheck source=.ci/pipelines/jobs/auth-providers.sh
-      source "${DIR}/jobs/auth-providers.sh"
-      log::info "Calling handle_auth_providers"
-      handle_auth_providers
-      ;;
     *ocp*helm*upgrade*nightly*)
       log::info "Sourcing upgrade.sh"
       # shellcheck source=.ci/pipelines/jobs/upgrade.sh
@@ -142,6 +140,13 @@ main() {
       source "${DIR}/jobs/ocp-disconnected-operator.sh"
       log::info "Calling handle_ocp_disconnected_operator"
       handle_ocp_disconnected_operator
+      ;;
+    *ocp*fips*helm*nightly*)
+      log::info "Sourcing ocp-fips-helm.sh"
+      # shellcheck source=.ci/pipelines/jobs/ocp-fips-helm.sh
+      source "${DIR}/jobs/ocp-fips-helm.sh"
+      log::info "Calling handle_ocp_fips_helm"
+      handle_ocp_fips_helm
       ;;
     *ocp*helm*nightly*)
       log::info "Sourcing ocp-nightly.sh"

@@ -10,8 +10,6 @@ const lang = getCurrentLanguage();
 export const HOME_PAGE_COMPONENTS = {
   /** @deprecated Use SemanticSelectors.region() with appropriate filter */
   MuiAccordion: 'div[class*="MuiAccordion-root-"]',
-  /** @deprecated Use SemanticSelectors.region() or article with appropriate filter */
-  MuiCard: 'div[class*="MuiCard-root-"]',
 
   getAccordion: (page: Page, heading: string | RegExp): Locator =>
     page
@@ -36,6 +34,19 @@ export const SEARCH_OBJECTS_COMPONENTS = {
     const searchTitle = t["search-react"][lang]["searchBar.title"];
     return page.getByLabel(searchTitle).or(page.getByPlaceholder(searchTitle));
   },
+
+  /**
+   * The home page's "Search" widget (home-page-widget:home/search-bar), scoped to the
+   * main content region. Needed because Playwright's placeholder/label matching is a
+   * case-insensitive substring match by default, and the always-visible global-header
+   * search bar's placeholder ("Search...") would otherwise also match this same query,
+   * making an unscoped locator ambiguous whenever both render on the same page.
+   */
+  getHomePageSearchWidgetInput: (page: Page): Locator => {
+    const searchTitle = t["search-react"][lang]["searchBar.title"];
+    const main = page.getByRole("main");
+    return main.getByLabel(searchTitle).or(main.getByPlaceholder(searchTitle));
+  },
 };
 
 /** Catalog import selectors. */
@@ -53,4 +64,6 @@ export const SETTINGS_PAGE_COMPONENTS = {
   getUserSettingsMenu: (page: Page): Locator => page.getByTestId("user-settings-menu"),
 
   getSignOut: (page: Page): Locator => page.getByTestId("sign-out"),
+
+  getBuildInfoCard: (page: Page): Locator => page.getByTestId("rhdh-build-info-card"),
 };

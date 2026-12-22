@@ -1,5 +1,11 @@
 # E2E → Lower-Layer Migration Matrix (Phase 1)
 
+> Historical analysis of the June/July 2026 suite. The application-provider and
+> application-listener E2E specs have since been retired under RHIDP-17025: their
+> fixture plugins only expose the former app's entry point. NFS provides root
+> wrapper/element blueprints, but they do not render those old mount points or
+> supply replacement tests. Do not use historical suite totals as current counts.
+
 **Epic**: RHIDP-13501 — [Test Strategy] E2E Test Optimization (Optional)
 **Story**: RHIDP-15076 — Identify E2E specs supplementable by Layer 3 / cluster-free harness (Phase 1)
 **Author**: Gustavo Lira e Silva
@@ -38,14 +44,14 @@ CI** (~3.5 min GitHub Actions job, no cluster, no image build): the full `guest-
 spec (#4 — home page, Settings, Sign-out: 3 test cases) and `learning-path-page` (#6). Two findings that
 change the cost picture for the remaining candidates:
 
-- **The global-header blocker is solved.** The repo's static
-  `app-config.dynamic-plugins.yaml` only mounts the bare `GlobalHeader` with no
-  children; the harness now installs the plugin from OCI with its canonical
-  `pluginConfig` and loads the generated
-  `dynamic-plugins-root/app-config.dynamic-plugins.yaml` last — the same file/merge
-  order as the production container. Profile-dropdown navigation (used by #4, #5 and
-  others) works off-cluster. The pattern generalizes to any plugin whose config is not
-  in the repo's static file.
+- **The global-header blocker is solved.** The harness installs the plugin from
+  OCI with its NFS defaults and loads the generated
+  `dynamic-plugins-root/app-config.dynamic-plugins.yaml` after `app-config.yaml`,
+  with `app-config.local-e2e.yaml` last — the same merge order as the production
+  container (the former repo-root static `app-config.dynamic-plugins.yaml` was
+  removed). Profile-dropdown navigation (used by #4, #5 and others) works
+  off-cluster. The pattern generalizes to any plugin whose config comes from the
+  generated install output rather than a checked-in static file.
 - **CI-configmap customizations mirror cheaply.** The "References" menu nesting from
   `.ci/pipelines/resources/config_map/dynamic-plugins-config.yaml` was mirrored in
   `app-config.local-e2e.yaml` with a few object-merge keys — the same approach covers
@@ -59,10 +65,10 @@ L3 equivalents land.
 
 ## Update 2026-07-07 — L4a expansion batch merged (PR #5057)
 
-Every cheap-enablement candidate from the 2026-07-02 scan except #2 landed on
-`main`: the harness now runs **10 specs (14 test cases)** green on the PR check — #1 `instance-health-check`, #3
-`smoke-test`, #4 `guest-signin-happy-path`, #5 `settings`, #6 `learning-path-page`,
-#7 `home-page-customization`, #8 `sidebar`, #9 `user-settings-info-card`, #10/#11
+At the time, the harness ran **10 specs (14 test cases)** green on the PR check,
+including #1 `instance-health-check`, #3 `smoke-test`, #4 `guest-signin-happy-path`,
+#5 `settings`, #6 `learning-path-page`, #7 `home-page-customization`, #8 `sidebar`,
+#9 `user-settings-info-card`, and the since-retired #10/#11
 `application-provider/listener`. Notable mechanics (details in
 `docs/e2e-tests/local-e2e-harness.md`):
 
@@ -70,9 +76,6 @@ Every cheap-enablement candidate from the 2026-07-02 scan except #2 landed on
   `packages/app/package.json`), mirroring the production single-origin container.
 - The `team-a` ownership entities CI ingests from Keycloak are mirrored as a minimal
   User/Group file ingested via a `catalog.locations` file entry.
-- #10/#11's provider/listener test plugins turned out to be **OCI-only builds** that CI
-  installs through its Helm values — the harness installs the same packages, so the
-  earlier "local-path plugins" caveat is gone.
 - The one remaining candidate, #2 `licensed-users-info`, needs **no plugin work at
   all**: the backend plugin is `@internal` and compiled into the RHDH backend
   (`packages/backend/src/index.ts`), so the harness already serves its API. The
@@ -80,12 +83,14 @@ Every cheap-enablement candidate from the 2026-07-02 scan except #2 landed on
   `playwright.config.ts` `BASE_URL`, which the harness does not set — a small
   follow-up.
 
-Note: #19 `plugin-dynamic-loading` ships with PR #4967, still **open as of 2026-07-20** —
-the row below describes its state once merged.
+Note: #19 `plugin-dynamic-loading` merged with PR #4967 and was later removed from this
+repo: plugin sanity now runs in rhdh-plugin-export-overlays (`release-plugin-sanity.yaml`).
+#15 `plugins/http-request` was removed in #5209.
 
-## Summary matrix (30 specs: 29 on `main` + #19 pending in PR #4967)
+## Summary matrix (28 remaining entries from the original 30-spec inventory)
 
-The 29 on `main` are the 28 `*.spec.ts` files under `e2e-tests/playwright/e2e/` plus
+At the time of the original inventory, 29 were on `main`: 28 `*.spec.ts` files
+under `e2e-tests/playwright/e2e/` (including the two since retired) plus
 #18 `github-happy-path`, parked as
 `e2e-tests/playwright/blocked/github-happy-path.blocked.ts` since #5022.
 
@@ -96,7 +101,7 @@ Legend: ✅ = Layer 3 equivalent **already merged** on `main` via
 | #   | Spec                                                                  | Current project   | Cluster? | Renders UI | External svc            | **Target layer**                     |
 | --- | --------------------------------------------------------------------- | ----------------- | -------- | ---------- | ----------------------- | ------------------------------------ |
 | 1   | `instance-health-check` 🟢                                            | showcase          | no       | no (API)   | none                    | **L2**                               |
-| 2   | `plugins/licensed-users-info-backend/licensed-users-info`             | sanity-plugins    | no       | no (API)   | none                    | **L2**                               |
+| 2   | `plugins/licensed-users-info-backend/licensed-users-info`             | showcase          | no       | no (API)   | none                    | **L2**                               |
 | 3   | `smoke-test` 🟢                                                       | smoke             | no       | yes        | none                    | **L3** (keep a thin L4a smoke)       |
 | 4   | `guest-signin-happy-path` 🟢                                          | showcase          | no       | yes        | none                    | **L3**                               |
 | 5   | `settings` 🟢                                                         | showcase          | no       | yes        | none                    | **L3** ✅                            |
@@ -104,22 +109,15 @@ Legend: ✅ = Layer 3 equivalent **already merged** on `main` via
 | 7   | `home-page-customization` 🟢                                          | showcase          | no       | yes        | none                    | **L3**                               |
 | 8   | `plugins/frontend/sidebar` 🟢                                         | showcase          | no       | yes        | none                    | **L3** ✅                            |
 | 9   | `plugins/user-settings-info-card` 🟢                                  | showcase          | no       | yes        | none                    | **L3** ✅                            |
-| 10  | `plugins/application-provider` 🟢                                     | showcase          | no       | yes        | none                    | **L3** (context logic → L1)          |
-| 11  | `plugins/application-listener` 🟢                                     | showcase          | no       | yes        | none                    | **L3**                               |
 | 12  | `catalog-timestamp`                                                   | showcase          | no       | yes        | GitHub (import)         | **L3** (replace import with fixture) |
 | 13  | `audit-log/auditor-rbac`                                              | showcase-rbac     | no       | no (API)   | Keycloak                | **L2** (mock auth)                   |
 | 14  | `audit-log/auditor-catalog`                                           | showcase-rbac     | no       | minimal    | GitHub (import)         | **L2 / L4a** (mock GitHub)           |
-| 15  | `plugins/http-request`                                                | sanity-plugins    | no       | yes        | GitHub                  | **L4a** (or L2 w/ mock)              |
-| 16  | `plugins/scaffolder-backend-module-annotator/annotator`               | sanity-plugins    | no       | yes        | GitHub (repo CRUD)      | **L4a**                              |
-| 17  | `plugins/scaffolder-relation-processor/scaffolder-relation-processor` | sanity-plugins    | no       | yes        | GitHub (repo CRUD)      | **L4a**                              |
+| 15  | `plugins/http-request`                                                | none (removed)    | no       | yes        | GitHub                  | **L4a** (or L2 w/ mock)              |
+| 16  | `plugins/scaffolder-backend-module-annotator/annotator`               | showcase          | no       | yes        | GitHub (repo CRUD)      | **L4a**                              |
+| 17  | `plugins/scaffolder-relation-processor/scaffolder-relation-processor` | showcase          | no       | yes        | GitHub (repo CRUD)      | **L4a**                              |
 | 18  | `github-happy-path`                                                   | none (`blocked/`) | no       | yes        | GitHub OAuth+API        | **L4a / L4b**                        |
-| 19  | `plugin-dynamic-loading`                                              | sanity-plugins    | no       | no (API)   | catalog index image     | **L4a** (already cluster-free)       |
-| 20  | `auth-providers/oidc`                                                 | auth-providers    | **yes**  | yes        | Keycloak/RHBK           | **L4b**                              |
-| 21  | `auth-providers/microsoft`                                            | auth-providers    | **yes**  | yes        | Azure Entra             | **L4b**                              |
-| 22  | `auth-providers/github`                                               | auth-providers    | **yes**  | yes        | GitHub                  | **L4b**                              |
-| 23  | `auth-providers/gitlab`                                               | auth-providers    | **yes**  | yes        | GitLab                  | **L4b**                              |
-| 24  | `auth-providers/ldap`                                                 | auth-providers    | **yes**  | yes        | Keycloak+LDAP+Azure NSG | **L4b**                              |
-| 25  | `external-database/...-crunchy`                                       | runtime-db        | **yes**  | yes        | Crunchy PG              | **L4b**                              |
+| 19  | `plugin-dynamic-loading`                                              | none (moved)      | no       | no (API)   | catalog index image     | **L4a** (already cluster-free)       |
+| 25  | `external-database/...-postgres`                                      | runtime-db        | **yes**  | yes        | RHEL PostgreSQL         | **L4b**                              |
 | 26  | `external-database/...-azure-db`                                      | runtime-db        | **yes**  | yes        | Azure PG (x4)           | **L4b**                              |
 | 27  | `external-database/...-rds`                                           | runtime-db        | **yes**  | yes        | AWS RDS (x4)            | **L4b**                              |
 | 28  | `configuration-test/config-map`                                       | showcase          | **yes**  | yes        | ConfigMap reload        | **L4b**                              |
@@ -131,9 +129,9 @@ Legend: ✅ = Layer 3 equivalent **already merged** on `main` via
 | Target         | Count | Specs                                       |
 | -------------- | ----- | ------------------------------------------- |
 | **L2**         | 4     | #1, #2, #13, #14                            |
-| **L3**         | 10    | #3\*, #4, #5, #6, #7, #8, #9, #10, #11, #12 |
+| **L3**         | 8     | #3\*, #4, #5, #6, #7, #8, #9, #12           |
 | **L4a**        | 5     | #15, #16, #17, #18, #19                     |
-| **L4b (stay)** | 11    | #20–#30                                     |
+| **L4b (stay)** | 6     | #25–#30                                     |
 
 \* smoke-test: migrate the assertion to L3 but keep a minimal L4a/L4b smoke as a deployment heartbeat.
 
@@ -143,17 +141,18 @@ Four of the L3 candidates already have a Layer 3 equivalent **merged** under epi
 RHIDP-13235 (Layer 3 component tests). These prove the pattern works and are the
 template for the rest — copy their structure rather than starting from scratch:
 
-| E2E spec                               | Layer 3 equivalent on `main`                                           |
-| -------------------------------------- | ---------------------------------------------------------------------- |
-| `learning-path-page` (#6)              | `packages/app/src/components/learningPaths/LearningPathsPage.test.tsx` |
-| `settings` (#5)                        | `packages/app/src/components/UserSettings/GeneralPage.test.tsx`        |
-| `plugins/frontend/sidebar` (#8)        | `packages/app/src/components/Root/CustomSidebarItem.test.tsx`          |
-| `plugins/user-settings-info-card` (#9) | `packages/app/src/components/UserSettings/InfoCard.test.tsx`           |
-| _(theming / global header feature)_    | `packages/app/src/hooks/useThemedConfig.test.tsx`                      |
-| _(header mount points feature)_        | `packages/app/src/utils/dynamicUI/getMountPointData.test.ts`           |
+| E2E spec                               | Layer 3 equivalent on `main`                                                                                                                                               |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `learning-path-page` (#6)              | Moved to [`app-defaults` Learning Paths tests](https://github.com/redhat-developer/rhdh-plugins/tree/main/workspaces/app-defaults/plugins/app-defaults/src/learning-paths) |
+| `settings` (#5)                        | `packages/app/src/components/UserSettings/GeneralPage.test.tsx`                                                                                                            |
+| `plugins/frontend/sidebar` (#8)        | `packages/app/src/components/Root/CustomSidebarItem.test.tsx`                                                                                                              |
+| `plugins/user-settings-info-card` (#9) | `packages/app/src/components/UserSettings/InfoCard.test.tsx`                                                                                                               |
+| _(theming / global header feature)_    | `packages/app/src/hooks/useThemedConfig.test.tsx`                                                                                                                          |
+| _(header mount points feature)_        | `packages/app/src/utils/dynamicUI/getMountPointData.test.ts`                                                                                                               |
 
-These are Vitest/RTL tests in `packages/app` — they run on every PR, no cluster, no
-Playwright. The corresponding E2E specs (#5, #6, #8, #9) were intentionally kept, per
+The Learning Paths component tests moved with the page to `app-defaults`; the other
+tests in this table record the original OFS migration and some paths may have changed
+since then. The corresponding E2E specs (#5, #6, #8, #9) were intentionally kept, per
 the additive rule at the top of this document.
 
 > Note: the epic briefing listed `custom-theme`, `default-global-header`,
@@ -166,7 +165,7 @@ the additive rule at the top of this document.
 **Batch 1 — extend the landed L3 set + the cheap wins** (RHIDP-13528)
 
 - ~~#5, #6, #8, #9~~ — **done**, merged with #4864 (see the table above); use them as the template.
-- Add #7 `home-page-customization`, #4 `guest-signin-happy-path`, #10 `application-provider`, #11 `application-listener`.
+- Add #7 `home-page-customization`, #4 `guest-signin-happy-path`.
 - L2: #1 `instance-health-check`, #2 `licensed-users-info` (pure backend API → supertest).
 
 **Batch 2 — needs a mock seam** (RHIDP-13529)
@@ -182,9 +181,8 @@ the additive rule at the top of this document.
 
 ## Specs that must stay L4b (do not migrate)
 
-#20–#30. These exercise exactly the things lower layers cannot fake:
+#25–#30. These exercise exactly the things lower layers cannot fake:
 
-- **Auth providers** (#20–#24): real IdP token issuance, resolver behavior against live user/group data, session/autologout semantics, dynamic OAuth-app/redirect-URL and firewall (NSG) provisioning.
 - **External databases** (#25–#27): real TLS handshake + driver behavior across managed PG versions.
 - **Infra wiring** (#28 ConfigMap reload, #29 Redis cache keys, #30 schema-mode restricted-DB role): the value _is_ the cluster integration.
 
@@ -195,9 +193,9 @@ the additive rule at the top of this document.
    for the event-shape contract, keep one L4b smoke for the wiring.
 2. Do we want L4a scaffolder tests to mock GitHub (deterministic, faster) or keep real
    GitHub (true integration)? Coordinate with RHDHPLAN-525 / overlay-repo strategy (RHIDP-13530).
-3. ROI: the 10 L3 + 4 L2 candidates are ~648 LOC of UI-only specs today; migrating buys
-   PR-time feedback (seconds vs. a nightly cluster deploy) for the most frequently-broken
-   surface (UI/config). The 11 L4b specs are where the real cluster cost lives and are
+3. ROI: migrating the remaining L3 + L2 candidates buys PR-time feedback
+   (seconds vs. a nightly cluster deploy) for the most frequently-broken
+   surface (UI/config). The 6 L4b specs are where the real cluster cost lives and are
    **not** the optimization target.
 
 ## Companion analysis: `rhdh-plugin-export-overlays`
@@ -207,7 +205,7 @@ system — and tier 1 is _already cluster-free_:
 
 | Tier            | Count         | How it runs                                                                                                                                                                       | Cluster? | Equivalent to                       |
 | --------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ----------------------------------- |
-| **smoke-tests** | 32 workspaces | `docker run` RHDH + sqlite `:memory:` + guest auth, mounts `dynamic-plugins.test.yaml`, asserts the plugin loads (workflow `run-workspace-smoke-tests.yaml`, ubuntu-latest)       | **NO**   | RHDH `plugin-dynamic-loading` (L4a) |
+| **smoke-tests** | 32 workspaces | `docker run` RHDH + sqlite `:memory:` + guest auth, mounts `dynamic-plugins.test.yaml`, asserts the plugin loads (workflow `run-workspace-smoke-tests.yaml`, ubuntu-latest)       | **NO**   | former `plugin-dynamic-loading`     |
 | **e2e-tests**   | 24 workspaces | `run-e2e.sh` → helm/operator deploy + Keycloak; Playwright via `@red-hat-developer-hub/e2e-test-utils` (`rhdh.deploy()`, `k8sClient.getRouteLocation()`, `loginAsKeycloakUser()`) | **YES**  | RHDH auth/cluster specs (L4b)       |
 
 **Takeaway:** the overlay smoke harness is the _same cluster-free pattern_ we want — a
@@ -250,7 +248,7 @@ respecting:
    target Backstage version."_ → the **frontend-render** half is genuinely better solved by
    NFS/app-next, not by faking it.
 2. It **predated the published npm CLI**. Now that `install-dynamic-plugins` is on npm
-   (the same package RHDH's `plugin-dynamic-loading.spec.ts` reuses, PR #4967), the 694
+   (the same package RHDH's former `plugin-dynamic-loading.spec.ts` reused, PR #4967), the 694
    lines of OCI handling collapse to a CLI call — the harness becomes small and maintainable.
 
 **So: don't lead with Docker.** The strictly-better move for load/API validation is the
@@ -297,7 +295,7 @@ scaffolder-relation-processor`.
 | **Pure backend (12)**                    | **Native in-process harness — full (load + API)**                                                        | 3scale, ai-integrations, apiconnect, github-notifications, keycloak, mcp-integrations, pingidentity, scaffolder-backend-module-kubernetes, scaffolder-backend-module-regex, scaffolder-backend-module-servicenow, scaffolder-backend-module-sonarqube, scaffolder-relation-processor                                                                                                               |
 | **Frontend, load-only today (32 smoke)** | **Native harness — bundle + registration probe** (Docker-smoke replacement target; probe not yet landed) | acr, acs, analytics, apiconnect, argocd, azure-devops, backstage, backstage-plugins-for-aws, config-viewer, cost-management, dynatrace-dql, extensions, gitlab, jenkins, kiali, konflux, lightspeed, mcp-chat, mta, npm, orchestrator, pagerduty, roadie-backstage-plugins, scorecard, servicenow, sonarqube, tech-radar, x2a (+ keycloak, pingidentity, 3scale, scaffolder-servicenow as backend) |
 | **Frontend UI e2e (24)**                 | **Render harness (NFS/app-next) — `startTestBackend` insufficient**                                      | acr, adoption-insights, analytics, app-defaults, argocd, backstage, bulk-import, extensions, github, global-header, homepage, keycloak, lightspeed, orchestrator, quay, quickstart, rbac, roadie-backstage-plugins, scaffolder-backend-module-kubernetes, scorecard, tech-radar, tekton, theme, topology                                                                                           |
-| **No tests yet (≈18)**                   | candidates for native smoke at minimum                                                                   | adr, announcements, bookmarks, dynatrace, env-viewer, github-notifications, icon-viewer, jfrog-artifactory, lighthouse, mcp-integrations, multi-source-security-viewer, nexus-repository-manager, scaffolder-backend-module-regex, scaffolder-backend-module-sonarqube, scaffolder-relation-processor, tech-insights, todo, translations                                                           |
+| **No tests yet (≈17)**                   | candidates for native smoke at minimum                                                                   | adr, announcements, bookmarks, dynatrace, env-viewer, github-notifications, icon-viewer, jfrog-artifactory, lighthouse, mcp-integrations, multi-source-security-viewer, nexus-repository-manager, scaffolder-backend-module-regex, scaffolder-backend-module-sonarqube, scaffolder-relation-processor, tech-insights, todo                                                           |
 
 > The 24 e2e workspaces being ~all UI-driven is confirmed by grep: every one matches
 > `uiHelper`/`openSidebar`/`verifyHeading`/`page.*`; only `app-defaults`, `backstage`,
@@ -311,7 +309,8 @@ scaffolder-relation-processor`.
 - Existing L3 work: [rhdh#4864](https://github.com/redhat-developer/rhdh/pull/4864) (merged 2026-06-01; RHIDP-13235) — tests live in `packages/app/src/`.
 - Cluster-free L4a harness: [rhdh#5005](https://github.com/redhat-developer/rhdh/pull/5005) (RHIDP-15075);
   expansion to 10 specs: [rhdh#5057](https://github.com/redhat-developer/rhdh/pull/5057).
-- Plugin load validation (L4a): `e2e-tests/playwright/cluster-free/plugin-dynamic-loading.spec.ts` (RHIDP-13508, PR #4967).
+- Plugin load validation: added in rhdh PR #4967 (RHIDP-13508), now `release-plugin-sanity.yaml` in
+  [rhdh-plugin-export-overlays](https://github.com/redhat-developer/rhdh-plugin-export-overlays).
 - Overlay-repo native smoke harness (no Docker):
   [overlays#2714](https://github.com/redhat-developer/rhdh-plugin-export-overlays/pull/2714),
   workspace mode [overlays#2731](https://github.com/redhat-developer/rhdh-plugin-export-overlays/pull/2731).

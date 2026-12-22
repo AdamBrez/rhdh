@@ -1,6 +1,7 @@
 {
   "SMOKE_TEST": "smoke-test",
   "SHOWCASE": "showcase",
+  "SHOWCASE_FIPS": "showcase-fips",
   "SHOWCASE_RBAC": "showcase-rbac",
   "ANY_TEST": "any-test",
   "SHOWCASE_K8S": "showcase-k8s",
@@ -8,8 +9,6 @@
   "SHOWCASE_OPERATOR": "showcase-operator",
   "SHOWCASE_OPERATOR_RBAC": "showcase-operator-rbac",
   "SHOWCASE_RUNTIME": "showcase-runtime",
-  "SHOWCASE_AUTH_PROVIDERS": "showcase-auth-providers",
-  "SHOWCASE_SANITY_PLUGINS": "showcase-sanity-plugins",
   "SHOWCASE_UPGRADE": "showcase-upgrade",
   "SHOWCASE_LOCALIZATION_DE": "showcase-localization-de",
   "SHOWCASE_LOCALIZATION_ES": "showcase-localization-es",

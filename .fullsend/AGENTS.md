@@ -7,11 +7,9 @@ previously led an agent astray.
 
 ## Yarn and the sandbox proxy
 
-The sandbox routes outbound HTTP through a proxy. `.yarnrc.yml` already
-bridges this — it sets `httpProxy`/`httpsProxy` from `$HTTP_PROXY`/
-`$HTTPS_PROXY` if they're set, and does nothing otherwise. You should not
-need to touch proxy configuration at all; `yarn install` works the same
-way it would outside the sandbox.
+The code harness loads `.fullsend/env/yarn-proxy.env` inside the sandbox.
+It sets `YARN_HTTP_PROXY` and `YARN_HTTPS_PROXY` from the sandbox proxy
+environment. Repository-wide `.yarnrc.yml` needs no proxy settings.
 
 If `yarn install` still can't reach the registry, do **not** conclude the
 network is blocked just because `yarn` fails. `npm` is wired to the proxy
@@ -22,11 +20,9 @@ sandbox's binary allowlist — a failed `curl` proves nothing about network
 reachability, only that `curl` isn't permitted to open sockets. Don't use it
 to diagnose connectivity.
 
-If you do need to set proxy config by hand for some reason, reference the
-environment variable (`yarn config set httpProxy "$HTTP_PROXY"`), never the
-literal proxy URL — the sandbox's SSRF filter rejects any tool call whose
-text contains that address, so a command with the literal URL in it will be
-blocked and cannot be un-blocked by retrying.
+For a one-off proxy override, set `YARN_HTTP_PROXY="$HTTP_PROXY"` or
+`YARN_HTTPS_PROXY="$HTTPS_PROXY"` in the command environment rather than
+persisting a proxy URL.
 
 ## An empty `.yarn/cache` is normal
 

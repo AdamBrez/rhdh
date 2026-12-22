@@ -1,18 +1,35 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-function getNav(page: Page): Locator {
+export function getRhdhSidebarNavigation(page: Page): Locator {
   return page
     .getByRole("navigation")
-    .filter({ hasNot: page.getByTestId("KeyboardArrowDownOutlinedIcon") })
+    .filter({ has: page.getByTestId("sidebar-root") })
     .first();
 }
 
-function sidebarLinks(page: Page, linkName: string): Locator {
-  const nav = getNav(page);
-  // Intentional divergence: sidebar item accessible names may differ from visible labels.
-  return nav
+/**
+ * The rendered sidebar drawer. The root is a zero-width fixed box and Backstage
+ * gives the drawer no role or test id, hence the structural selector.
+ */
+export function getRhdhSidebarDrawer(page: Page): Locator {
+  return page.getByTestId("sidebar-root").locator(":scope > div").first();
+}
+
+/**
+ * The sidebar menu link labelled `linkName`. The text filter skips the company
+ * logo link, which is also named "Home" when no global header hides it (e.g. 404).
+ */
+export function getRhdhSidebarLink(page: Page, linkName: string): Locator {
+  return getRhdhSidebarNavigation(page)
     .getByRole("link", { name: linkName, exact: true })
-    .or(nav.locator(`a:has-text("${linkName}")`));
+    .filter({ hasText: linkName });
+}
+
+function sidebarLinks(page: Page, linkName: string): Locator {
+  // Intentional divergence: sidebar item accessible names may differ from visible labels.
+  return getRhdhSidebarLink(page, linkName).or(
+    getRhdhSidebarNavigation(page).locator(`a:has-text("${linkName}")`),
+  );
 }
 
 function isRhdhChildLinkVisible(page: Page, linkName: string): Promise<boolean> {
@@ -23,7 +40,7 @@ function isRhdhChildLinkVisible(page: Page, linkName: string): Promise<boolean> 
 }
 
 async function isRhdhSectionExpanded(page: Page, sectionLabel: string): Promise<boolean> {
-  const sectionButton = getNav(page).getByRole("button", {
+  const sectionButton = getRhdhSidebarNavigation(page).getByRole("button", {
     name: sectionLabel,
     exact: true,
   });
@@ -46,7 +63,7 @@ export async function ensureRhdhSectionExpanded(
     return;
   }
 
-  const sectionButton = getNav(page).getByRole("button", {
+  const sectionButton = getRhdhSidebarNavigation(page).getByRole("button", {
     name: sectionLabel,
     exact: true,
   });
@@ -111,7 +128,7 @@ export async function openRhdhLink(page: Page, linkName: string): Promise<void> 
 }
 
 export async function waitForRhdhSidebarVisible(page: Page): Promise<void> {
-  await expect(getNav(page).getByRole("link").first()).toBeVisible({
+  await expect(getRhdhSidebarNavigation(page).getByRole("link").first()).toBeVisible({
     timeout: 10_000,
   });
 }
